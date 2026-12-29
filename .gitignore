@@ -1,0 +1,22 @@
+.tools/
+private-files/
+results/
+
+# Local planning, original setup pack and workstation files
+/office-suite-setup/
+/AGENTS.md
+/03-PROJECT-PLAN.md
+/04-MILESTONE-0.md
+/.agents/
+/.codex/
+/.aws/
+**/.env*
+**/local.properties
+**/key.properties
+**/*.keystore
+**/*.jks
+**/*.pem
+**/*.apk
+**/*.aab
+**/.kotlin/
+**/__pycache__/

@@ -1,0 +1,78 @@
+part of 'main.dart';
+
+extension AppLanguage on BuildContext {
+  bool get isUrdu => Localizations.localeOf(this).languageCode == 'ur';
+  String tr(String text) => isUrdu ? _urdu[text] ?? text : text;
+}
+
+const _urdu = {
+  'Previous': 'پچھلا',
+  'Next': 'اگلا',
+  'Undo': 'پچھلی تبدیلی واپس لیں',
+  'Redo': 'تبدیلی دوبارہ کریں',
+  'Right to left': 'دائیں سے بائیں',
+  'Left to right': 'بائیں سے دائیں',
+  'Language': 'زبان',
+  'Appearance': 'ظاہری انداز',
+  'System': 'فون کے مطابق',
+  'Light': 'روشن',
+  'Dark': 'تاریک',
+  'Settings': 'ترتیبات',
+  'Search files': 'فائل تلاش کریں',
+  'Search by file name or type': 'نام یا قسم سے تلاش کریں',
+  'My files': 'میری فائلیں',
+  'All files': 'سب فائلیں',
+  'Drafts': 'مسودے',
+  'Starred': 'پسندیدہ',
+  'Sample files': 'نمونہ فائلیں',
+  'Recently opened': 'حال ہی میں کھولی گئی فائلیں',
+  'Open a file': 'فائل کھولیں',
+  'Browse': 'فائل چنیں',
+  'DOCX, XLSX, PPTX\nUp to 8 MiB': 'DOCX, XLSX, PPTX\nزیادہ سے زیادہ ۸ ایم بی',
+  'No matching files': 'کوئی فائل نہیں ملی',
+  'Star a file to find it here.': 'پسندیدہ فائلیں یہاں نظر آئیں گی۔',
+  'Saved drafts will appear here.': 'محفوظ مسودے یہاں نظر آئیں گے۔',
+  'Star': 'پسندیدہ میں شامل کریں',
+  'Unstar': 'پسندیدہ سے ہٹائیں',
+  'Document': 'دستاویز',
+  'Spreadsheet': 'اسپریڈ شیٹ',
+  'Presentation': 'پریزنٹیشن',
+  'Working with files': 'فائلوں پر کام',
+  'This preview supports adding paragraphs, changing numbers and editing simple slide text. Some other edits cannot be saved.': 'اس ورژن میں پیراگراف شامل کر سکتے ہیں، اعداد بدل سکتے ہیں اور سلائیڈ کا سادہ متن درست کر سکتے ہیں۔ کچھ تبدیلیاں محفوظ نہیں ہو سکتیں۔',
+  'Drafts stay on this device. Use Save a copy to export a separate file. If access expires, select the original file again.': 'مسودے اسی فون پر رہتے ہیں۔ الگ فائل بنانے کے لیے نقل محفوظ کریں۔ اگر رسائی ختم ہو جائے تو اصل فائل دوبارہ چنیں۔',
+  'Clear recent file links': 'حالیہ فائلوں کے لنک ہٹائیں',
+  'Recent file links cleared. Drafts are still on this device.':
+      'لنک ہٹا دیے گئے۔ مسودے فون پر محفوظ ہیں۔',
+  'Could not load recent files. You can still open a document.':
+      'حالیہ فائلیں نہیں ملیں۔ آپ پھر بھی فائل کھول سکتے ہیں۔',
+  'Could not save library preferences.': 'ترتیبات محفوظ نہیں ہو سکیں۔',
+  'File unavailable.': 'فائل دستیاب نہیں ہے۔',
+  'Could not open this document.': 'یہ فائل نہیں کھل سکی۔',
+  'Opening...': 'فائل کھل رہی ہے',
+  'Original unchanged': 'اصل فائل محفوظ ہے',
+  'Unsaved edits': 'تبدیلیاں محفوظ نہیں ہوئیں',
+  'Draft saved': 'مسودہ محفوظ ہے',
+  'Draft restored': 'مسودہ بحال ہو گیا',
+  'Draft reopened': 'مسودہ دوبارہ کھل گیا',
+  'A private draft is available. The original is unchanged.':
+      'مسودہ دستیاب ہے۔ اصل فائل میں کوئی تبدیلی نہیں ہوئی۔',
+  'Restore draft': 'مسودہ بحال کریں',
+  'Discard...': 'حذف کریں…',
+  'Discard this draft?': 'مسودہ حذف کریں؟',
+  'This removes the saved edits from this device.':
+      'یہ تبدیلیاں فون سے حذف ہو جائیں گی۔',
+  'Discard draft': 'مسودہ حذف کریں',
+  'Cancel': 'منسوخ',
+  'Copy saved. Original unchanged.':
+      'نقل محفوظ ہو گئی۔ اصل فائل میں کوئی تبدیلی نہیں ہوئی۔',
+  'Copy failed': 'نقل محفوظ نہیں ہوئی',
+  'Latest edits not saved': 'تازہ تبدیلیاں محفوظ نہیں ہوئیں',
+  'Leave anyway': 'باہر جائیں',
+  'Keep editing': 'کام جاری رکھیں',
+  'Done': 'مکمل',
+  'Edit': 'ترمیم',
+  'Retry': 'دوبارہ کوشش کریں',
+  'File actions': 'فائل کے اختیارات',
+  'Save a copy': 'نقل محفوظ کریں',
+  'Save draft & reopen': 'مسودہ محفوظ کر کے دوبارہ کھولیں',
+};

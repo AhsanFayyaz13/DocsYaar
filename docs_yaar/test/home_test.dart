@@ -1,0 +1,143 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:docs_yaar/main.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const channel = MethodChannel('docsyaar/storage');
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  String? library;
+  setUp(() {
+    library = null;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'updateLibrary') library = call.arguments as String;
+      if (call.method == 'library') return library;
+      return null;
+    });
+  });
+  tearDown(() => messenger.setMockMethodCallHandler(channel, null));
+  Future<void> home(WidgetTester tester, double width) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = Size(width, 820);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      const RepaintBoundary(key: Key('preview'), child: DocsYaarApp()),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('Star, filter, search and restore preferences', (tester) async {
+    await home(tester, 360);
+    await tester.tap(find.byTooltip('Star Semester Marks'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Starred'));
+    await tester.pumpAndSettle();
+    expect(find.text('Semester Marks'), findsOneWidget);
+    expect(find.text('ChurnGuard AI'), findsNothing);
+    await tester.tap(find.text('Drafts'));
+    await tester.pumpAndSettle();
+    expect(find.text('Saved drafts will appear here.'), findsOneWidget);
+    await tester.tap(find.text('All files'));
+    await tester.tap(find.byTooltip('Search files'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'pptx');
+    await tester.pumpAndSettle();
+    expect(find.text('ChurnGuard AI'), findsOneWidget);
+    expect(find.text('Semester Marks'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await home(tester, 320);
+    expect(find.byTooltip('Unstar Semester Marks'), findsOneWidget);
+    await tester.tap(find.text('Browse'));
+    await tester.pumpAndSettle();
+    expect(find.text('My files'), findsOneWidget);
+  });
+
+  testWidgets('Phone layout and dark mode', (tester) async {
+    const render = bool.fromEnvironment('PREVIEW');
+    if (render) {
+      await tester.runAsync(() async {
+        final nastaliq = FontLoader('Nastaliq')
+          ..addFont(
+            Future.value(
+              ByteData.sublistView(
+                File('fonts/NotoNastaliqUrdu.ttf').readAsBytesSync(),
+              ),
+            ),
+          );
+        await nastaliq.load();
+        const dir = 'D:/Flutter/bin/cache/artifacts/material_fonts';
+        for (final family in ['Roboto', 'MaterialIcons']) {
+          final loader = FontLoader(family);
+          for (final name
+              in family == 'Roboto'
+                  ? [
+                      'roboto-regular.ttf',
+                      'roboto-medium.ttf',
+                      'roboto-bold.ttf',
+                    ]
+                  : ['materialicons-regular.otf']) {
+            loader.addFont(
+              Future.value(
+                ByteData.sublistView(File('$dir/$name').readAsBytesSync()),
+              ),
+            );
+          }
+          await loader.load();
+        }
+      });
+    }
+    await home(tester, 390);
+    Future<void> capture(String mode) async {
+      if (!render) return;
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(const Key('preview')),
+      );
+      await tester.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 2);
+        final data = await image.toByteData(format: ui.ImageByteFormat.png);
+        Directory('../results').createSync(recursive: true);
+        File('../results/docsyaar-$mode.png')
+            .writeAsBytesSync(data!.buffer.asUint8List());
+        image.dispose();
+      });
+    }
+
+    await capture('light');
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dark'));
+    await tester.pumpAndSettle();
+    expect(
+      Theme.of(tester.element(find.text('My files'))).brightness,
+      Brightness.dark,
+    );
+    await capture('dark');
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('اردو'));
+    await tester.pumpAndSettle();
+    expect(
+      Directionality.of(tester.element(find.text('میری فائلیں'))),
+      TextDirection.rtl,
+    );
+    await capture('urdu');
+    await tester.pumpWidget(const SizedBox());
+    await home(tester, 320);
+    expect(find.text('میری فائلیں'), findsOneWidget);
+    await tester.tap(find.byTooltip('ترتیبات'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+    expect(
+      Directionality.of(tester.element(find.text('My files'))),
+      TextDirection.ltr,
+    );
+  });
+}
