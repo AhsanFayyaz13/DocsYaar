@@ -1,12 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:async';
 
 import 'package:crypto/crypto.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart'
-    show LicenseRegistry, LicenseEntryWithLineBreaks;
+    show LicenseRegistry, LicenseEntryWithLineBreaks, listEquals;
 import 'package:quds_office_editor/quds_office_editor.dart';
 
 import 'design.dart';
@@ -15,6 +16,7 @@ import 'drafts.dart';
 import 'sample_preservation.dart';
 
 part 'home.dart';
+part 'file_actions.dart';
 part 'reader.dart';
 part 'toolbar.dart';
 part 'sheet_tools.dart';
@@ -293,6 +295,14 @@ class _SampleEditorState extends State<SampleEditor>
     }
   }
 
+  void setBusy(bool value) => setState(() => busy = value);
+  void closeSaved() {
+    setState(() => leaving = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.pop(context);
+    });
+  }
+
   Future<void> exportCopy() async {
     if (busy || controller == null) return;
     finishInput(controller!);
@@ -415,14 +425,13 @@ class _SampleEditorState extends State<SampleEditor>
           PopupMenuButton<String>(
             enabled: controller != null && !busy,
             tooltip: context.tr('File actions'),
-            onSelected: (action) {
-              if (action == 'copy') {
-                exportCopy();
-              } else {
-                reload();
-              }
-            },
+            onSelected: action,
             itemBuilder: (_) => [
+              if (widget.document?.revision != null)
+                PopupMenuItem(
+                  value: 'original',
+                  child: Text(context.tr('Save original')),
+                ),
               PopupMenuItem(
                 value: 'copy',
                 child: Text(context.tr('Save a copy')),
@@ -431,6 +440,17 @@ class _SampleEditorState extends State<SampleEditor>
                 value: 'reload',
                 child: Text(context.tr('Save draft & reopen')),
               ),
+              PopupMenuItem(value: 'share', child: Text(context.tr('Share'))),
+              PopupMenuItem(
+                value: 'pdf',
+                child: Text(context.tr('Export PDF')),
+              ),
+              PopupMenuItem(value: 'print', child: Text(context.tr('Print'))),
+              if (widget.document?.revision != null)
+                PopupMenuItem(
+                  value: 'backup',
+                  child: Text(context.tr('Export first backup')),
+                ),
             ],
           ),
         ],

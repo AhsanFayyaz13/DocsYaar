@@ -19,7 +19,7 @@ class DraftStore {
   }
 
   late final File _file;
-  static const _limit = 8 * 1024 * 1024;
+  static const _limit = 24 * 1024 * 1024;
 
   static Future<DraftStore> forDocument(String type, String? identity) async {
     const channel = MethodChannel('docsyaar/storage');
@@ -47,7 +47,7 @@ class DraftStore {
 
   Future<void> write(Uint8List bytes) async {
     if (bytes.isEmpty || bytes.length > _limit) {
-      throw const FormatException('Draft outside the 8 MiB limit');
+      throw const FormatException('Draft outside the 24 MiB limit');
     }
     final tmp = File('${_file.path}.tmp');
     final payload = BytesBuilder(copy: false)

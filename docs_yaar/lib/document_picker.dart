@@ -13,27 +13,33 @@ class PickedDocument {
     this.source,
     this.bytes,
     this.identity,
+    this.revision,
   );
   final String type;
   final String name;
   final String source;
   final Uint8List bytes;
   final String identity;
+  final Uint8List? revision;
 
   static Future<PickedDocument?> pick([String? sourceUri]) async {
     final data = await _channel.invokeMapMethod<String, dynamic>(
       sourceUri == null ? 'pick' : 'reopen',
       sourceUri,
     );
+    return fromData(data);
+  }
+
+  static Future<PickedDocument?> fromData(Map<String, dynamic>? data) async {
     if (data == null) return null;
     final source = data['source'] as String;
     final bytes = data['bytes'] as Uint8List;
     final type = data['type'] as String;
     if (!const {'docx', 'xlsx', 'pptx', 'pdf'}.contains(type) ||
         bytes.isEmpty ||
-        bytes.length > 8388608) {
+        bytes.length > 24 * 1024 * 1024) {
       throw const FormatException(
-        'Unsupported file or file larger than 8 MiB.',
+        'Unsupported file or file larger than 24 MiB.',
       );
     }
     final identity = await Isolate.run(() => documentKey(source, bytes));
@@ -43,6 +49,7 @@ class PickedDocument {
       source,
       bytes,
       identity,
+      data['revision'] as Uint8List?,
     );
   }
 }

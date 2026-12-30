@@ -43,6 +43,7 @@ class MainActivity : FlutterActivity() {
     private var source: String? = null
     private val openCode = 6101
     private val pictureCode = 6103
+    private val createCode = 6104
     private val copyCode = 6102
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -68,7 +69,7 @@ class MainActivity : FlutterActivity() {
                                     for (link in links(previous) - links(json)) {
                                         runCatching {
                                             contentResolver.releasePersistableUriPermission(
-                                                Uri.parse(link), Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                                Uri.parse(link), Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                                             )
                                         }
                                     }
@@ -87,8 +88,9 @@ class MainActivity : FlutterActivity() {
                                 if (uri.scheme != "content") throw IOException()
                                 val doc = openWithGrant(uri)
                                 runOnUiThread { result.success(doc) }
-                            } catch (_: Exception) {
-                                runOnUiThread { result.error("unavailable", "Cannot open this file. Check the format, 8 MiB limit or select it again.", null) }
+                            } catch (e: Exception) {
+                                val message = if (e is IOException) e.message else null
+                                runOnUiThread { result.error("unavailable", message ?: "Select this file again.", null) }
                             }
                         }
                     }
@@ -104,7 +106,7 @@ class MainActivity : FlutterActivity() {
                     call.method == "pick" -> {
                         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                             addCategory(Intent.CATEGORY_OPENABLE)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
                                 Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
                             type = "*/*"
                             putExtra(Intent.EXTRA_MIME_TYPES, types.values.toTypedArray())
@@ -112,12 +114,47 @@ class MainActivity : FlutterActivity() {
                         }
                         launch(intent, openCode, result)
                     }
-                    call.method == "saveCopy" -> {
+                    call.method in listOf("share", "print", "saveOriginal", "backup") -> {
+                        val ext = call.argument<String>("type")
+                        val mime = types[ext]
+                        val uri = Uri.parse(call.argument<String>("source") ?: "")
+                        files.execute {
+                            try {
+                                require(ext != null && mime != null)
+                                if (call.method == "backup") {
+                                    val backup = backupFile(uri)
+                                    if (!backup.isFile) throw IOException("No first-save backup for this file.")
+                                    checkMemory(backup.length())
+                                    val raw = backup.readBytes()
+                                    runOnUiThread { result.success(raw) }
+                                } else {
+                                    val bytes = requireNotNull(call.argument<ByteArray>("bytes"))
+                                    require(bytes.isNotEmpty() && bytes.size <= OfficeImport.MAX_BYTES)
+                                    if (call.method == "saveOriginal") {
+                                        require(ext != "pdf")
+                                        saveOriginal(uri, requireNotNull(call.argument<ByteArray>("revision")), bytes)
+                                        runOnUiThread { result.success(true) }
+                                    } else {
+                                        val share = if (call.method == "share") shareIntent(bytes, ext, mime) else null
+                                        runOnUiThread {
+                                            try {
+                                                if (share != null) startActivity(share) else printPdf(bytes)
+                                                result.success(true)
+                                            } catch (_: Exception) { result.error("file","No handler available.",null) }
+                                        }
+                                    }
+                                }
+                            } catch (e: Exception) {
+                                runOnUiThread { result.error("file",e.message ?: "File action failed.",null) }
+                            }
+                        }
+                    }
+                    call.method == "saveCopy" || call.method == "create" -> {
                         val ext = call.argument<String>("type")
                         val mime = types[ext]
                         val bytes = call.argument<ByteArray>("bytes")
-                        if (mime == null || bytes == null || bytes.isEmpty() || bytes.size > 8388608) {
-                            result.error("invalid", "Invalid document or copy exceeds 8 MiB.", null)
+                        if (mime == null || bytes == null || bytes.isEmpty() || bytes.size > OfficeImport.MAX_BYTES) {
+                            result.error("invalid", "Invalid document or copy exceeds 24 MiB.", null)
                         } else {
                             output = bytes
                             source = call.argument<String>("source")
@@ -127,7 +164,7 @@ class MainActivity : FlutterActivity() {
                                 putExtra(Intent.EXTRA_TITLE, "DocsYaar-copy.$ext")
                                 putExtra(Intent.EXTRA_LOCAL_ONLY, true)
                             }
-                            launch(intent, copyCode, result)
+                            launch(intent, if (call.method == "create") createCode else copyCode, result)
                         }
                     }
                     else -> result.notImplemented()
@@ -155,10 +192,11 @@ class MainActivity : FlutterActivity() {
         }.toSet()
     }
 
-    private fun openWithGrant(uri: Uri): Map<String, Any> {
+    private fun openWithGrant(uri: Uri, flags: Int = 0): Map<String, Any> {
         val doc = readDocument(uri)
         try {
-            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val write = flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or write)
         } catch (_: SecurityException) {
             // Shares can be temporary. Let the user browse again when access expires.
         }
@@ -172,10 +210,15 @@ class MainActivity : FlutterActivity() {
         val ext = name.substringAfterLast('.', "").lowercase().ifEmpty {
             types.entries.firstOrNull { it.value == contentResolver.getType(uri) }?.key.orEmpty()
         }
+        val size = contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+            ?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null }
+        checkMemory(size?.takeIf { it > 0 } ?: OfficeImport.MAX_BYTES.toLong())
+        val revision = SafeSave.digest()
         val bytes = contentResolver.openInputStream(uri)?.use {
-            OfficeImport.read(it, ext, cacheDir)
+            OfficeImport.read(java.security.DigestInputStream(it, revision), ext, cacheDir)
         } ?: throw IOException("Cannot read this document.")
-        return mapOf("name" to name, "type" to ext, "source" to uri.toString(), "bytes" to bytes)
+        checkMemory(bytes.size.toLong())
+        return mapOf("revision" to revision.digest(), "name" to name, "type" to ext, "source" to uri.toString(), "bytes" to bytes)
     }
 
     private fun picture(uri: Uri): Map<String, Any> {
@@ -207,7 +250,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode != openCode && requestCode != copyCode && requestCode != pictureCode) {
+        if (requestCode != openCode && requestCode != copyCode && requestCode != pictureCode && requestCode != createCode) {
             super.onActivityResult(requestCode, resultCode, data)
             return
         }
@@ -228,12 +271,12 @@ class MainActivity : FlutterActivity() {
                 val answer: Any = if (requestCode == pictureCode) {
                     picture(uri)
                 } else if (requestCode == openCode) {
-                    openWithGrant(uri)
+                    openWithGrant(uri, data?.flags ?: 0)
                 } else {
                     if (uri.toString() == original || bytes == null) throw IOException("Choose a new file.")
                     contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }
                         ?: throw IOException("Cannot write the copy.")
-                    true
+                    if (requestCode == createCode) openWithGrant(uri, data?.flags ?: 0) else true
                 }
                 runOnUiThread { result.success(answer) }
             } catch (e: Exception) {

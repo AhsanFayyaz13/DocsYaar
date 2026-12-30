@@ -178,6 +178,27 @@ class _PdfReaderState extends State<PdfReader> {
                 overflow: TextOverflow.ellipsis,
               ),
         actions: [
+          if (c != null && !searching)
+            PopupMenuButton<String>(
+              tooltip: context.tr('File actions'),
+              itemBuilder: (_) => [
+                PopupMenuItem(value: 'share', child: Text(context.tr('Share'))),
+                PopupMenuItem(value: 'print', child: Text(context.tr('Print'))),
+              ],
+              onSelected: (action) async {
+                try {
+                  await sendFile(action, 'pdf', widget.document.bytes);
+                } on PlatformException catch (e) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(e.message ?? 'File action failed'),
+                      ),
+                    );
+                  }
+                }
+              },
+            ),
           if (c != null)
             IconButton(
               tooltip: context.tr('Search PDF'),

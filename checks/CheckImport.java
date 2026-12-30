@@ -1,10 +1,55 @@
 import com.docsyaar.docs_yaar.OfficeImport;
+import com.docsyaar.docs_yaar.SafeSave;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
 import java.util.zip.*;
 
 public class CheckImport {
+    static void verifySave() throws IOException {
+        class Document implements SafeSave.Target {
+            byte[] data = {1,2,3};
+            boolean fail;
+            public InputStream read() { return new ByteArrayInputStream(data); }
+            public OutputStream replace() {
+                return new ByteArrayOutputStream() {
+                    public void close() throws IOException {
+                        data = toByteArray();
+                        if (fail) {
+                            fail = false;
+                            data = new byte[]{0};
+                            throw new IOException("Interrupted");
+                        }
+                    }
+                };
+            }
+        }
+        Document doc = new Document();
+        Path backup = Files.createTempDirectory(work, "test-save").resolve("original");
+        byte[] original = doc.data;
+        byte[] updated = {4,5};
+        SafeSave.save(doc, backup.toFile(), SafeSave.digest().digest(original), updated);
+        if (!Arrays.equals(doc.data, updated)) throw new AssertionError("Save failed");
+        try {
+            SafeSave.save(doc, backup.toFile(), SafeSave.digest().digest(original), original);
+            throw new AssertionError("Stale save");
+        } catch (IOException expected) {
+            if (!expected.getMessage().contains("changed")) throw expected;
+        }
+        doc.fail = true;
+        try {
+            SafeSave.save(doc, backup.toFile(), SafeSave.digest().digest(updated), new byte[]{6});
+            throw new AssertionError("Missing failure");
+        } catch (IOException expected) {
+            if (!expected.getMessage().contains("restored")) throw expected;
+        }
+        if (!Arrays.equals(doc.data, updated) || !Arrays.equals(Files.readAllBytes(backup),original))
+            throw new AssertionError("Backup or rollback damaged");
+        Files.delete(backup);
+        Files.delete(backup.getParent());
+        System.out.println("Verified first backup, stale revision refusal and rollback");
+    }
+
     static final Path work = Path.of("docs_yaar/build/import-check");
     static byte[] accept(byte[] bytes, String type) throws IOException {
         return OfficeImport.read(new ByteArrayInputStream(bytes), type, work.toFile());
@@ -27,10 +72,13 @@ public class CheckImport {
     }
     public static void main(String[] args) throws IOException {
         Files.createDirectories(work);
+        verifySave();
         byte[] pdf = "%PDF-1.7\n%%EOF".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
         if (!Arrays.equals(pdf, accept(pdf, "pdf"))) throw new AssertionError("PDF changed");
+        if (accept(Arrays.copyOf(pdf, 9*1024*1024), "pdf").length != 9*1024*1024)
+            throw new AssertionError("File above previous limit rejected");
         reject("not a PDF".getBytes(), "pdf");
-        reject(Arrays.copyOf(pdf, 8388609), "pdf");
+        reject(Arrays.copyOf(pdf, OfficeImport.MAX_BYTES + 1), "pdf");
         for (String type : List.of("docx","xlsx","pptx")) {
             Path file = Path.of("docs_yaar/assets/sample." + type);
             byte[] input = Files.readAllBytes(file);
@@ -51,7 +99,7 @@ public class CheckImport {
         }
         reject(Files.readAllBytes(Path.of("docs_yaar/assets/sample.xlsx")), "docx");
         reject(new byte[30],"xlsx");
-        reject(new byte[8388609],"pptx");
+        reject(new byte[OfficeImport.MAX_BYTES + 1],"pptx");
         reject(sample("word/vbaProject.bin",10),"docx");
         reject(sample("../bad.xml",10),"docx");
         reject(sample("word/large.xml",12*1024*1024+1),"docx");

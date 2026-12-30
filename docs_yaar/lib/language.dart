@@ -6,6 +6,27 @@ extension AppLanguage on BuildContext {
 }
 
 const _urdu = {
+  'No changes to save.': 'محفوظ کرنے کے لیے کوئی تبدیلی نہیں۔',
+  'New file': 'نئی فائل',
+  'Blank document': 'خالی دستاویز',
+  'Blank workbook': 'خالی ورک بک',
+  'New presentation': 'نئی پریزنٹیشن',
+  'Assignment': 'اسائنمنٹ',
+  'CV': 'سی وی',
+  'Marks sheet': 'مارکس شیٹ',
+  'Share': 'شیئر کریں',
+  'Export PDF': 'پی ڈی ایف بنائیں',
+  'Print': 'پرنٹ کریں',
+  'Export first backup': 'پہلا بیک اپ محفوظ کریں',
+  'Save original': 'اصل فائل محفوظ کریں',
+  'Save and close?': 'محفوظ کر کے بند کریں؟',
+  'Replace the original after saving a private first backup. The backup is removed if you uninstall DocsYaar.': 'پہلے بیک اپ لے کر اصل فائل تبدیل کریں۔ ایپ ہٹانے سے بیک اپ بھی مٹ جائے گا۔',
+  'Saved. First backup kept on this device.':
+      'فائل محفوظ ہو گئی۔ پہلا بیک اپ اسی فون پر ہے۔',
+  'Use Save a copy for rebuilt or recovered drafts.':
+      'دوبارہ بنائے یا بحال کیے گئے مسودے کی نقل محفوظ کریں۔',
+  'PDF saved': 'پی ڈی ایف محفوظ ہو گئی',
+
   'Advanced editing': 'جدید تدوین',
   'Some changes require a rebuilt draft. Formatting or unsupported objects may be lost. Your original stays untouched.': 'کچھ تبدیلیوں کے لیے مسودہ دوبارہ بنے گا۔ فارمیٹنگ یا کچھ اجزا ضائع ہو سکتے ہیں۔ اصل فائل محفوظ رہے گی۔',
   'Allow rebuilt drafts': 'مسودہ دوبارہ بنائیں',
@@ -115,8 +136,8 @@ const _urdu = {
   'Recently opened': 'حال ہی میں کھولی گئی فائلیں',
   'Open a file': 'فائل کھولیں',
   'Browse': 'فائل چنیں',
-  'DOCX, XLSX, PPTX, PDF\nUp to 8 MiB':
-      'DOCX, XLSX, PPTX, PDF\nزیادہ سے زیادہ ۸ ایم بی',
+  'DOCX, XLSX, PPTX, PDF\nUp to 24 MiB':
+      'DOCX, XLSX, PPTX, PDF\nزیادہ سے زیادہ ۲۴ ایم بی',
   'No matching files': 'کوئی فائل نہیں ملی',
   'Star a file to find it here.': 'پسندیدہ فائلیں یہاں نظر آئیں گی۔',
   'Saved drafts will appear here.': 'محفوظ مسودے یہاں نظر آئیں گے۔',

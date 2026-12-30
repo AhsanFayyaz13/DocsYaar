@@ -42,6 +42,13 @@ Tests check the three sample hashes and edited round trips, including formula va
 The draft lives in the app's no-backup directory. Uninstalling or clearing app data removes it. The latest completed write is the recovery point. A sudden kill can lose more recent edits. A failed save keeps the previous draft. Unsupported edits cannot be persisted by this build.
 ## Test a local document
 
-Select **Browse** and choose a local Office file. Use a test copy. The input and working copy must each fit within 8 MiB. The importer checks up to 2,048 entries, 12 MiB per expanded part and 32 MiB total. It rejects malformed ZIP files, unexpected package paths and known VBA, ActiveX and signature entries.
+Select **Browse** and choose a local Office file. Use a test copy. The input and working copy must each fit within 24 MiB. The importer checks up to 2,048 entries, 12 MiB per expanded part and 32 MiB total. It rejects malformed ZIP files, unexpected package paths and known VBA, ActiveX and signature entries.
 
 Use **File actions → Save a copy** for the Android create-document dialog. Choose a new name. **Save draft & reopen** only reloads the private draft. To recover a draft later, select the same unchanged source again. A moved or modified file can produce a different draft key. Only the limited edits listed in the [verification scripts](../checks/) have been verified. Do not rely on this build for your only copy.
+## New documents and file actions
+
+Use the plus button to create a document, workbook, presentation, assignment, CV or marks sheet. Choose a filename and location in Android Files. Office files support Share, Export PDF and Print. PDFs support Share and Print. Printing uses the Android print service and sends the full PDF. Always inspect the preview.
+
+Save original requires a writable document opened via Browse and a supported edit. The app checks for changes to the source, retains a private backup on first save and verifies the new bytes. Use Export first backup to save that backup elsewhere. Uninstalling removes private backups. Provider writes are not atomic. A power interruption or a provider failure may require recovery. Use Save a copy for recovered or rebuilt drafts and shared read-only files.
+
+The 24 MiB cap is subject to a memory check. Office archive limits still apply. The Android share, print and write flows need device verification before use on irreplaceable files.

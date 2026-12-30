@@ -110,6 +110,14 @@ void main() {
     }
 
     await capture('light');
+    await tester.tap(find.byTooltip('New file'));
+    await tester.pumpAndSettle();
+    for (final name in templates.keys) {
+      expect(find.text(name), findsOneWidget);
+    }
+    await capture('a3-new');
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Dark'));

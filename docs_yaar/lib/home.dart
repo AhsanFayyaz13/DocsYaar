@@ -176,12 +176,20 @@ class _HomeState extends State<_Home> {
       );
   }
 
-  Future<void> open([_Entry? item, String? incoming]) async {
+  Future<void> open([_Entry? item, String? incoming, String? template]) async {
     if (loading) return;
     FocusScope.of(context).unfocus();
     setState(() => loading = true);
     try {
-      final doc = item == null || item.source != null
+      final doc = template != null
+          ? await PickedDocument.fromData(
+              await _storage.invokeMapMethod<String, dynamic>('create', {
+                'bytes': (await rootBundle.load('assets/$template')).buffer
+                    .asUint8List(),
+                'type': template.split('.').last,
+              }),
+            )
+          : item == null || item.source != null
           ? await PickedDocument.pick(incoming ?? item?.source)
           : null;
       if (!mounted || (doc == null && (item == null || item.source != null))) {
@@ -399,6 +407,11 @@ class _HomeState extends State<_Home> {
                           letterSpacing: -1,
                         ),
                       ),
+                    ),
+                    IconButton(
+                      tooltip: context.tr('New file'),
+                      onPressed: loading ? null : createNew,
+                      icon: const Icon(Icons.add_circle_outline_rounded),
                     ),
                     IconButton(
                       tooltip: context.tr('Search files'),
@@ -692,7 +705,7 @@ class _OpenPanel extends StatelessWidget {
                       ),
                       const SizedBox(height: 5),
                       Text(
-                        context.tr('DOCX, XLSX, PPTX, PDF\nUp to 8 MiB'),
+                        context.tr('DOCX, XLSX, PPTX, PDF\nUp to 24 MiB'),
                         style: TextStyle(
                           color: const Color(0xffc0e3d8),
                           fontSize: 13,

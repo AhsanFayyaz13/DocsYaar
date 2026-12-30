@@ -7,7 +7,7 @@ import java.util.zip.*;
 /** Give the editor only the verified members, without extracting to the filesystem. */
 public final class OfficeImport {
     private static final int MIB = 1024 * 1024;
-    private static final int MAX_BYTES = 8 * MIB;
+    public static final int MAX_BYTES = 24 * MIB;
     private static final int MAX_PART = 12 * MIB;
     private static final int MAX_TOTAL = 32 * MIB;
 
@@ -20,7 +20,7 @@ public final class OfficeImport {
             ByteArrayOutputStream data = new ByteArrayOutputStream();
             byte[] chunk = new byte[16384];
             for (int count; (count = input.read(chunk)) != -1;) {
-                check(count <= MAX_BYTES - data.size(), "PDF exceeds the 8 MiB test limit.");
+                check(count <= MAX_BYTES - data.size(), "PDF exceeds the 24 MiB test limit.");
                 data.write(chunk, 0, count);
             }
             byte[] pdf = data.toByteArray();
@@ -42,7 +42,7 @@ public final class OfficeImport {
                 int count = 0;
                 for (int n; (n = input.read(buffer)) != -1;) {
                     count += n;
-                    check(count <= MAX_BYTES, "File exceeds the 8 MiB test limit.");
+                    check(count <= MAX_BYTES, "File exceeds the 24 MiB test limit.");
                     out.write(buffer, 0, n);
                 }
             }
@@ -84,10 +84,10 @@ public final class OfficeImport {
                     }
                     check(part == entry.getSize() && crc.getValue() == entry.getCrc(), "Damaged file.");
                     out.closeEntry();
-                    check(data.size() <= MAX_BYTES, "Working copy exceeds the 8 MiB test limit.");
+                    check(data.size() <= MAX_BYTES, "Working copy exceeds the 24 MiB test limit.");
                 }
             }
-            check(data.size() <= MAX_BYTES, "Working copy exceeds the 8 MiB test limit.");
+            check(data.size() <= MAX_BYTES, "Working copy exceeds the 24 MiB test limit.");
             return data.toByteArray();
         } finally {
             if (!temp.delete()) temp.deleteOnExit();
