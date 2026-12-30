@@ -13,21 +13,48 @@ import java.util.concurrent.Executors
 class MainActivity : FlutterActivity() {
     private val files = Executors.newSingleThreadExecutor()
     private val types = mapOf(
+        "pdf" to "application/pdf",
         "docx" to "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "xlsx" to "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "pptx" to "application/vnd.openxmlformats-officedocument.presentationml.presentation"
     )
+    private var incoming: Uri? = null
+    private lateinit var bridge: MethodChannel
+
+    @Suppress("DEPRECATION")
+    private fun receive(request: Intent) {
+        val uri = when (request.action) {
+            Intent.ACTION_VIEW -> request.data
+            Intent.ACTION_SEND -> request.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+                ?: request.clipData?.let { if (it.itemCount == 1) it.getItemAt(0).uri else null }
+            else -> null
+        }
+        if (uri?.scheme == "content") incoming = uri
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        receive(intent)
+        if (incoming != null) bridge.invokeMethod("incoming", null)
+    }
+
     private var pending: MethodChannel.Result? = null
     private var output: ByteArray? = null
     private var source: String? = null
     private val openCode = 6101
+    private val pictureCode = 6103
     private val copyCode = 6102
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "docsyaar/storage")
-            .setMethodCallHandler { call, result ->
+        receive(intent)
+        bridge = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "docsyaar/storage")
+        bridge.setMethodCallHandler { call, result ->
                 when {
+                    call.method == "takeIncoming" -> {
+                        result.success(incoming?.toString())
+                        incoming = null
+                    }
                     call.method == "draftDirectory" -> result.success(noBackupFilesDir.absolutePath)
                     call.method == "library" -> result.success(getSharedPreferences("library", MODE_PRIVATE).getString("data", null))
                     call.method == "updateLibrary" -> {
@@ -58,14 +85,22 @@ class MainActivity : FlutterActivity() {
                         files.execute {
                             try {
                                 if (uri.scheme != "content") throw IOException()
-                                val doc = readDocument(uri)
+                                val doc = openWithGrant(uri)
                                 runOnUiThread { result.success(doc) }
                             } catch (_: Exception) {
-                                runOnUiThread { result.error("unavailable", "Select this file again in Files.", null) }
+                                runOnUiThread { result.error("unavailable", "Cannot open this file. Check the format, 8 MiB limit or select it again.", null) }
                             }
                         }
                     }
                     pending != null -> result.error("busy", "Finish the current file request first.", null)
+                    call.method == "picture" -> {
+                        launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "image/*"
+                            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/png", "image/jpeg"))
+                            putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                        }, pictureCode, result)
+                    }
                     call.method == "pick" -> {
                         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                             addCategory(Intent.CATEGORY_OPENABLE)
@@ -120,19 +155,59 @@ class MainActivity : FlutterActivity() {
         }.toSet()
     }
 
+    private fun openWithGrant(uri: Uri): Map<String, Any> {
+        val doc = readDocument(uri)
+        try {
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: SecurityException) {
+            // Shares can be temporary. Let the user browse again when access expires.
+        }
+        return doc
+    }
+
     private fun readDocument(uri: Uri): Map<String, Any> {
         val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { if (it.moveToFirst()) it.getString(0) else null }
             ?: throw IOException("Document name unavailable.")
-        val ext = name.substringAfterLast('.', "").lowercase()
+        val ext = name.substringAfterLast('.', "").lowercase().ifEmpty {
+            types.entries.firstOrNull { it.value == contentResolver.getType(uri) }?.key.orEmpty()
+        }
         val bytes = contentResolver.openInputStream(uri)?.use {
             OfficeImport.read(it, ext, cacheDir)
         } ?: throw IOException("Cannot read this document.")
         return mapOf("name" to name, "type" to ext, "source" to uri.toString(), "bytes" to bytes)
     }
 
+    private fun picture(uri: Uri): Map<String, Any> {
+        val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri)?.use {
+            android.graphics.BitmapFactory.decodeStream(it, null, options)
+        }
+        if (options.outWidth <= 0 || options.outHeight <= 0 ||
+            options.outMimeType !in listOf("image/png", "image/jpeg") ||
+            options.outWidth.toLong() * options.outHeight > 50000000L) {
+            throw IOException("Choose a JPEG or PNG up to 50 megapixels.")
+        }
+        options.inJustDecodeBounds = false
+        while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize > 1200) {
+            options.inSampleSize *= 2
+        }
+        val bitmap = contentResolver.openInputStream(uri)?.use {
+            android.graphics.BitmapFactory.decodeStream(it, null, options)
+        } ?: throw IOException("Could not read image.")
+        try {
+            val stream = java.io.ByteArrayOutputStream()
+            if (!bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, stream)) {
+                throw IOException("Could not prepare image.")
+            }
+            return mapOf("bytes" to stream.toByteArray(), "width" to bitmap.width, "height" to bitmap.height)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode != openCode && requestCode != copyCode) {
+        if (requestCode != openCode && requestCode != copyCode && requestCode != pictureCode) {
             super.onActivityResult(requestCode, resultCode, data)
             return
         }
@@ -150,15 +225,10 @@ class MainActivity : FlutterActivity() {
         files.execute {
             try {
                 if (uri.scheme != "content") throw IOException("Select a document from Files.")
-                val answer: Any = if (requestCode == openCode) {
-                    val doc = readDocument(uri)
-                    // Some providers only offer a temporary grant. Still allow this open.
-                    try {
-                        contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    } catch (_: SecurityException) {
-                        // Reopening will offer Browse if access has expired.
-                    }
-                    doc
+                val answer: Any = if (requestCode == pictureCode) {
+                    picture(uri)
+                } else if (requestCode == openCode) {
+                    openWithGrant(uri)
                 } else {
                     if (uri.toString() == original || bytes == null) throw IOException("Choose a new file.")
                     contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }

@@ -16,6 +16,9 @@ import 'sample_preservation.dart';
 
 part 'home.dart';
 part 'reader.dart';
+part 'toolbar.dart';
+part 'sheet_tools.dart';
+part 'pdf_reader.dart';
 part 'language.dart';
 
 const appName = 'DocsYaar';
@@ -56,7 +59,9 @@ Future<OfficeController> openSample(String type, [Uint8List? saved]) async {
   }
 }
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await OfficeHostFonts.ensureRegistered();
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks([
       'Noto Nastaliq Urdu',
@@ -100,6 +105,40 @@ class _SampleEditorState extends State<SampleEditor>
   }
 
   bool editing = false;
+  bool allowRebuild = false;
+  bool rebuilt = false;
+  bool restored = false;
+
+  Future<Uint8List> snapshot(OfficeController c) async {
+    try {
+      return await saveSample(c);
+    } on UnsupportedError {
+      if (!allowRebuild) rethrow;
+      final data = await rebuiltCopy(c);
+      rebuilt = true;
+      return data;
+    }
+  }
+
+  Future<void> toggleEdit() async {
+    FocusScope.of(context).unfocus();
+    if (!editing && !allowRebuild) {
+      final choice = await confirm(
+        'Advanced editing',
+        'Some changes require a rebuilt draft. Formatting or unsupported objects may be lost. Your original stays untouched.',
+        'Allow rebuilt drafts',
+        'Keep strict saving',
+      );
+      if (!mounted || choice == null) return;
+      allowRebuild = choice;
+    }
+    finishInput(controller!);
+    setState(() => editing = !editing);
+    controller!.setMode(
+      editing ? OfficeInteractionMode.editing : OfficeInteractionMode.viewing,
+    );
+  }
+
   bool busy = true;
   bool leaving = false;
   String? error;
@@ -137,7 +176,7 @@ class _SampleEditorState extends State<SampleEditor>
       await active.flush();
       if (mounted && active == writer && !active.dirty) {
         setState(() {
-          status = 'Draft saved';
+          status = rebuilt ? 'Rebuilt draft' : 'Draft saved';
           error = null;
         });
       }
@@ -197,6 +236,7 @@ class _SampleEditorState extends State<SampleEditor>
 
   Future<void> reload() async {
     final old = controller;
+    if (old != null) finishInput(old);
     setState(() {
       busy = true;
       error = null;
@@ -225,13 +265,18 @@ class _SampleEditorState extends State<SampleEditor>
         return;
       }
       old?.commands.removeListener(changed);
+      next.config = next.config.copyWith(
+        showFormulaBar: false,
+        theme: next.config.theme.copyWith(fontFamily: 'Liberation Sans'),
+      );
       next.setMode(
         editing ? OfficeInteractionMode.editing : OfficeInteractionMode.viewing,
       );
       final position = old == null ? widget.initialPosition : _position(old);
       if (position != null) _restorePosition(next, position);
+      restored = data != null;
       controller = next;
-      writer = DraftWriter(drafts, () => saveSample(next));
+      writer = DraftWriter(drafts, () => snapshot(next));
       next.commands.addListener(changed);
       status = data == null
           ? 'Original unchanged'
@@ -250,6 +295,7 @@ class _SampleEditorState extends State<SampleEditor>
 
   Future<void> exportCopy() async {
     if (busy || controller == null) return;
+    finishInput(controller!);
     setState(() {
       busy = true;
       error = null;
@@ -259,7 +305,18 @@ class _SampleEditorState extends State<SampleEditor>
       await writer!.flush();
       final bytes = await store!.read();
       if (!mounted) return;
-      setState(() => status = 'Draft saved');
+      setState(() => status = rebuilt ? 'Rebuilt draft' : 'Draft saved');
+      if ((rebuilt || restored) &&
+          await confirm(
+                'Check the exported copy',
+                'This draft may have different formatting or missing objects. Compare the copy with the original.',
+                'Save a copy',
+                'Cancel',
+              ) !=
+              true) {
+        return;
+      }
+      if (!mounted) return;
       final saved = await saveCopy(widget.type, widget.document?.source, bytes);
       if (mounted && saved) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -280,6 +337,12 @@ class _SampleEditorState extends State<SampleEditor>
 
   Future<void> leave() async {
     if (busy || leaving) return;
+    final editor = controller;
+    if (editor is SlideEditorController && editor.isPresenting) {
+      editor.endShow();
+      return;
+    }
+    if (controller != null) finishInput(controller!);
     setState(() => busy = true);
     try {
       await savePosition();
@@ -344,17 +407,7 @@ class _SampleEditorState extends State<SampleEditor>
         actions: [
           if (controller != null)
             FilledButton.tonal(
-              onPressed: busy
-                  ? null
-                  : () {
-                      FocusScope.of(context).unfocus();
-                      setState(() => editing = !editing);
-                      controller!.setMode(
-                        editing
-                            ? OfficeInteractionMode.editing
-                            : OfficeInteractionMode.viewing,
-                      );
-                    },
+              onPressed: busy ? null : toggleEdit,
               child: Text(editing ? context.tr('Done') : context.tr('Edit')),
             ),
           if (controller == null && !busy)
@@ -386,53 +439,6 @@ class _SampleEditorState extends State<SampleEditor>
         child: Column(
           children: [
             if (busy) const LinearProgressIndicator(),
-            if (editing && !busy && controller != null)
-              ListenableBuilder(
-                listenable: controller!,
-                builder: (context, _) {
-                  final editor = controller!;
-                  return Material(
-                    color: Theme.of(context).colorScheme.surface,
-                    child: Wrap(
-                      children: [
-                        IconButton(
-                          tooltip: context.tr('Undo'),
-                          onPressed: editor.commands.canUndo
-                              ? editor.undo
-                              : null,
-                          icon: const Icon(Icons.undo_rounded),
-                        ),
-                        IconButton(
-                          tooltip: context.tr('Redo'),
-                          onPressed: editor.commands.canRedo
-                              ? editor.redo
-                              : null,
-                          icon: const Icon(Icons.redo_rounded),
-                        ),
-                        if (editor is WordEditorController) ...[
-                          IconButton(
-                            tooltip: context.tr('Right to left'),
-                            onPressed: () =>
-                                editor.setParagraphDirection(rtl: true),
-                            icon: const Icon(Icons.format_textdirection_r_to_l),
-                          ),
-                          IconButton(
-                            tooltip: context.tr('Left to right'),
-                            onPressed: () =>
-                                editor.setParagraphDirection(rtl: false),
-                            icon: const Icon(Icons.format_textdirection_l_to_r),
-                          ),
-                        ],
-                        IconButton(
-                          tooltip: context.tr('Save a copy'),
-                          onPressed: exportCopy,
-                          icon: const Icon(Icons.save_as_outlined),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
             if (error != null)
               Container(
                 color: Theme.of(context).colorScheme.errorContainer,
@@ -469,6 +475,13 @@ class _SampleEditorState extends State<SampleEditor>
                 ),
               ),
             ),
+            if (editing && !busy && controller != null)
+              EditorToolbar(
+                controller!,
+                changed: changed,
+                onMoved: moved,
+                export: exportCopy,
+              ),
           ],
         ),
       ),

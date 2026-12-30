@@ -1,0 +1,254 @@
+part of 'main.dart';
+
+class PdfReader extends StatefulWidget {
+  const PdfReader({
+    super.key,
+    required this.document,
+    required this.initialPage,
+    required this.onPage,
+  });
+  final PickedDocument document;
+  final int initialPage;
+  final ValueChanged<int> onPage;
+
+  @override
+  State<PdfReader> createState() => _PdfReaderState();
+}
+
+class _PdfReaderState extends State<PdfReader> {
+  PdfViewerController? pdf;
+  late final options = PdfViewerOptions(
+    defaultPage: widget.initialPage,
+    preventLinkNavigation: true,
+  );
+  bool failed = false;
+  bool searching = false;
+  String query = '';
+  double startScale = 1;
+  int? lastPage;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    final c = PdfViewerController();
+    try {
+      await c.loadBytesAsync(widget.document.bytes);
+      if (c.pageCount == 0 || c.lists.length != c.pageCount) {
+        throw const FormatException();
+      }
+      if (!mounted) {
+        c.dispose();
+        return;
+      }
+      setState(() => pdf = c);
+    } catch (_) {
+      c.dispose();
+      if (mounted) setState(() => failed = true);
+    }
+  }
+
+  @override
+  void dispose() {
+    pdf?.dispose();
+    super.dispose();
+  }
+
+  Future<void> thumbnails(PdfViewerController c) async {
+    final page = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (sheet) => SafeArea(
+        child: GridView.builder(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 160,
+            childAspectRatio: .68,
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+          ),
+          itemCount: c.pageCount,
+          itemBuilder: (_, i) => InkWell(
+            onTap: () => Navigator.pop(sheet, i),
+            child: Column(
+              children: [
+                Expanded(
+                  child: PdfPageThumb(
+                    list: c.lists[i],
+                    selected: i == c.pageIndex,
+                  ),
+                ),
+                Text('${i + 1}'),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (mounted && page != null) c.goToPage(page);
+  }
+
+  Widget tools(PdfViewerController c) => ListenableBuilder(
+    listenable: c,
+    builder: (context, _) {
+      final count = c.findMarks.length;
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (searching)
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    query.isNotEmpty && count == 0
+                        ? context.tr('No matches')
+                        : '${c.findIndex + 1} / $count',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                IconButton(
+                  tooltip: context.tr('Previous'),
+                  onPressed: count == 0 ? null : c.findPrevious,
+                  icon: const Icon(Icons.keyboard_arrow_up),
+                ),
+                IconButton(
+                  tooltip: context.tr('Next'),
+                  onPressed: count == 0 ? null : c.findNext,
+                  icon: const Icon(Icons.keyboard_arrow_down),
+                ),
+              ],
+            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              IconButton(
+                tooltip: context.tr('Pages'),
+                onPressed: () => thumbnails(c),
+                icon: const Icon(Icons.grid_view_rounded),
+              ),
+              IconButton(
+                tooltip: context.tr('Zoom out'),
+                onPressed: () => c.zoomBy(.8),
+                icon: const Icon(Icons.remove),
+              ),
+              TextButton(
+                onPressed: () => thumbnails(c),
+                child: Text('${c.pageIndex + 1} / ${c.pageCount}'),
+              ),
+              IconButton(
+                tooltip: context.tr('Zoom in'),
+                onPressed: () => c.zoomBy(1.25),
+                icon: const Icon(Icons.add),
+              ),
+              IconButton(
+                tooltip: context.tr('Fit width'),
+                onPressed: c.fitVisibleWidth,
+                icon: const Icon(Icons.fit_screen_outlined),
+              ),
+            ],
+          ),
+        ],
+      );
+    },
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final c = pdf;
+    return Scaffold(
+      appBar: AppBar(
+        titleSpacing: 0,
+        title: searching && c != null
+            ? TextField(
+                autofocus: true,
+                decoration: InputDecoration(hintText: context.tr('Search PDF')),
+                onChanged: (text) {
+                  query = text;
+                  c.find(text);
+                },
+                onSubmitted: (_) => FocusScope.of(context).unfocus(),
+              )
+            : Text(
+                widget.document.name,
+                style: const TextStyle(fontSize: 16),
+                overflow: TextOverflow.ellipsis,
+              ),
+        actions: [
+          if (c != null)
+            IconButton(
+              tooltip: context.tr('Search PDF'),
+              onPressed: () {
+                setState(() => searching = !searching);
+                if (!searching) {
+                  query = '';
+                  c.find('');
+                }
+              },
+              icon: Icon(searching ? Icons.close : Icons.search),
+            ),
+        ],
+      ),
+      body: SafeArea(
+        child: c == null
+            ? Center(
+                child: failed
+                    ? Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          context.tr(
+                            'Cannot open this PDF. It may be damaged or password protected.',
+                          ),
+                        ),
+                      )
+                    : const CircularProgressIndicator(),
+              )
+            : Column(
+                children: [
+                  Expanded(
+                    child: ClipRect(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onScaleStart: (_) => startScale = c.viewport.scale,
+                        onScaleUpdate: (g) {
+                          final v = c.viewport;
+                          c.setScale(
+                            startScale * g.scale,
+                            focal: g.localFocalPoint,
+                            animate: false,
+                          );
+                          v.pan(-g.focalPointDelta);
+                          v.clampTo(
+                            content: PdfPageLayout.contentSize(
+                              c.lists,
+                              v.scale,
+                            ),
+                            view: v.extent,
+                          );
+                          c.viewportChanged();
+                        },
+                        child: IgnorePointer(
+                          child: QudsPdfViewer(
+                            controller: c,
+                            options: options,
+                            onPageChanged: (page, total) {
+                              if (lastPage != page) {
+                                lastPage = page;
+                                widget.onPage(page);
+                              }
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  tools(c),
+                ],
+              ),
+      ),
+    );
+  }
+}

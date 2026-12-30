@@ -16,12 +16,24 @@ public final class OfficeImport {
     }
 
     public static byte[] read(InputStream input, String type, File cache) throws IOException {
+        if ("pdf".equals(type)) {
+            ByteArrayOutputStream data = new ByteArrayOutputStream();
+            byte[] chunk = new byte[16384];
+            for (int count; (count = input.read(chunk)) != -1;) {
+                check(count <= MAX_BYTES - data.size(), "PDF exceeds the 8 MiB test limit.");
+                data.write(chunk, 0, count);
+            }
+            byte[] pdf = data.toByteArray();
+            check(pdf.length >= 8 && pdf[0] == '%' && pdf[1] == 'P' && pdf[2] == 'D'
+                && pdf[3] == 'F' && pdf[4] == '-', "Invalid PDF header.");
+            return pdf;
+        }
         String main;
         switch (type) {
             case "docx": main = "word/document.xml"; break;
             case "xlsx": main = "xl/workbook.xml"; break;
             case "pptx": main = "ppt/presentation.xml"; break;
-            default: throw new IOException("Choose a DOCX, XLSX or PPTX file.");
+            default: throw new IOException("Choose a DOCX, XLSX, PPTX or PDF file.");
         }
         File temp = File.createTempFile("office-", ".zip", cache);
         byte[] buffer = new byte[16384];

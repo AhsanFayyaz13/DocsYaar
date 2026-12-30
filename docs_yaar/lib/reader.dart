@@ -137,13 +137,7 @@ class _DocumentReaderState extends State<DocumentReader> {
             ),
           ),
         ),
-        if (c is SheetEditorController && c.workbook.sheets.length > 1)
-          navigation(
-            c.activeSheetIndex,
-            c.workbook.sheets.length,
-            c.setActiveSheet,
-            name: c.sheet.name,
-          ),
+        if (c is SheetEditorController) SheetTabs(c, onMoved: widget.onMoved),
       ],
     );
   }

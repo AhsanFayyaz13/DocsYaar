@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:quds_office_editor/quds_office_editor.dart';
 
+part 'office_export.dart';
+
 // Scoped to the trusted sample harness. Quds flattens paragraphs on import.
 // Compare against its own initial export so an actual edit always wins.
 final _sources = Expando<_Source>();
@@ -19,7 +21,7 @@ class _Source {
 Future<void> rememberSample(OfficeController editor, Uint8List input) async {
   _sources[editor] = _Source(
     input,
-    await editor.saveBytesAsync(),
+    await _serialize(editor),
     editor is SlideEditorController
         ? List.of(editor.presentation.slides)
         : const [],
@@ -27,7 +29,7 @@ Future<void> rememberSample(OfficeController editor, Uint8List input) async {
 }
 
 Future<Uint8List> saveSample(OfficeController editor) async {
-  final output = await editor.saveBytesAsync();
+  final output = await _serialize(editor);
 
   final source = _sources[editor]!;
   final slides = editor is SlideEditorController

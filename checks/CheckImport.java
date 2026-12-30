@@ -27,6 +27,10 @@ public class CheckImport {
     }
     public static void main(String[] args) throws IOException {
         Files.createDirectories(work);
+        byte[] pdf = "%PDF-1.7\n%%EOF".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        if (!Arrays.equals(pdf, accept(pdf, "pdf"))) throw new AssertionError("PDF changed");
+        reject("not a PDF".getBytes(), "pdf");
+        reject(Arrays.copyOf(pdf, 8388609), "pdf");
         for (String type : List.of("docx","xlsx","pptx")) {
             Path file = Path.of("docs_yaar/assets/sample." + type);
             byte[] input = Files.readAllBytes(file);

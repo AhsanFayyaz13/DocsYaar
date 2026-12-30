@@ -76,11 +76,21 @@ class _HomeState extends State<_Home> {
   @override
   void initState() {
     super.initState();
+    _storage.setMethodCallHandler((call) async {
+      if (call.method == 'incoming') {
+        if (loading) {
+          notice(context.tr('Return to Home to open the incoming file.'));
+        } else {
+          await receive();
+        }
+      }
+    });
     load();
   }
 
   @override
   void dispose() {
+    _storage.setMethodCallHandler(null);
     query.dispose();
     super.dispose();
   }
@@ -110,8 +120,17 @@ class _HomeState extends State<_Home> {
         );
       }
     } finally {
-      if (mounted) setState(() => loading = false);
+      if (mounted) {
+        setState(() => loading = false);
+        unawaited(receive());
+      }
     }
+  }
+
+  Future<void> receive() async {
+    if (!mounted || loading) return;
+    final uri = await _storage.invokeMethod<String>('takeIncoming');
+    if (mounted && uri != null) await open(null, uri);
   }
 
   Future<void> refresh() async {
@@ -119,6 +138,7 @@ class _HomeState extends State<_Home> {
     if (path == null) return;
     await Future.wait(
       entries.map((entry) async {
+        if (entry.type == 'pdf') return;
         entry.draft = await DraftStore(
           Directory(path),
           entry.type,
@@ -156,13 +176,13 @@ class _HomeState extends State<_Home> {
       );
   }
 
-  Future<void> open([_Entry? item]) async {
+  Future<void> open([_Entry? item, String? incoming]) async {
     if (loading) return;
     FocusScope.of(context).unfocus();
     setState(() => loading = true);
     try {
       final doc = item == null || item.source != null
-          ? await PickedDocument.pick(item?.source)
+          ? await PickedDocument.pick(incoming ?? item?.source)
           : null;
       if (!mounted || (doc == null && (item == null || item.source != null))) {
         return;
@@ -189,18 +209,26 @@ class _HomeState extends State<_Home> {
       if (recent.length > 30) entries.remove(recent.last);
       await persist();
       if (!mounted) return;
+      Future<void> remember(Map<String, dynamic> position) {
+        entry.position = position;
+        return persist();
+      }
+
       await Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => SampleEditor(
-            entry.type,
-            document: doc,
-            initialPosition: entry.position,
-            onPosition: (position) {
-              entry.position = position;
-              return persist();
-            },
-          ),
+          builder: (_) => entry.type == 'pdf'
+              ? PdfReader(
+                  document: doc!,
+                  initialPage: entry.position?['page'] ?? 0,
+                  onPage: (page) => remember({'page': page}),
+                )
+              : SampleEditor(
+                  entry.type,
+                  document: doc,
+                  initialPosition: entry.position,
+                  onPosition: remember,
+                ),
         ),
       );
       if (mounted) await refresh();
@@ -214,7 +242,10 @@ class _HomeState extends State<_Home> {
     } catch (e) {
       if (mounted) notice(context.tr('Could not open this document.'));
     } finally {
-      if (mounted) setState(() => loading = false);
+      if (mounted) {
+        setState(() => loading = false);
+        unawaited(receive());
+      }
     }
   }
 
@@ -289,7 +320,7 @@ class _HomeState extends State<_Home> {
               const SizedBox(height: 8),
               Text(
                 context.tr(
-                  'This preview supports adding paragraphs, changing numbers and editing simple slide text. Some other edits cannot be saved.',
+                  'Swipe the editing toolbar for more tools. Advanced edits can change formatting in rebuilt drafts. Compare exported copies before using them.',
                 ),
               ),
               const SizedBox(height: 12),
@@ -567,6 +598,7 @@ class _HomeState extends State<_Home> {
                                 '${e.type.toUpperCase()}   ·   ${e.draft ? context.tr("Draft saved") : switch (e.type) {
                                         "docx" => context.tr("Document"),
                                         "xlsx" => context.tr("Spreadsheet"),
+                                        "pdf" => context.tr("Read only"),
                                         _ => context.tr("Presentation"),
                                       }}',
                                 style: TextStyle(
@@ -660,7 +692,7 @@ class _OpenPanel extends StatelessWidget {
                       ),
                       const SizedBox(height: 5),
                       Text(
-                        context.tr('DOCX, XLSX, PPTX\nUp to 8 MiB'),
+                        context.tr('DOCX, XLSX, PPTX, PDF\nUp to 8 MiB'),
                         style: TextStyle(
                           color: const Color(0xffc0e3d8),
                           fontSize: 13,

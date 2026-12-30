@@ -34,6 +34,7 @@ class PaperIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (color, icon) = switch (type) {
+      'pdf' => (const Color(0xffc53a37), Icons.picture_as_pdf_outlined),
       'docx' => (const Color(0xff306cda), Icons.subject_rounded),
       'xlsx' => (const Color(0xff17805d), Icons.grid_on_rounded),
       _ => (const Color(0xffd45a34), Icons.pie_chart_rounded),

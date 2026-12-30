@@ -29,7 +29,7 @@ class PickedDocument {
     final source = data['source'] as String;
     final bytes = data['bytes'] as Uint8List;
     final type = data['type'] as String;
-    if (!const {'docx', 'xlsx', 'pptx'}.contains(type) ||
+    if (!const {'docx', 'xlsx', 'pptx', 'pdf'}.contains(type) ||
         bytes.isEmpty ||
         bytes.length > 8388608) {
       throw const FormatException(

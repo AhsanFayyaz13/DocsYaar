@@ -1,10 +1,10 @@
 # DocsYaar Android sample build
 
-Milestone 0 tests three bundled files with the Quds editor controllers. The test APK also supports local DOCX, XLSX and PPTX through Android Files. Drafts for picked documents are keyed by location and working-copy content. It is a small test workspace using the editor components, not the full vendor example or the final office suite.
+Milestone 0 tests three bundled files with the Quds editor controllers. The test APK also supports local DOCX, XLSX, PPTX and read-only PDF through Android Files and incoming Open with or Share actions. Drafts for picked documents are keyed by location and working-copy content. It is a small test workspace using the editor components, not the full vendor example or the final office suite.
 
 ## Use on the phone
 
-Install the debug APK. Select a sample or tap **Browse** and choose a local document. Files start in reading mode. Tap **Edit** to make changes. Try appending a plain paragraph in DOCX, changing an existing numeric mark in XLSX or replacing a slide title in PPTX. Then open the three-dot menu and select **Save draft & reopen**. Check the edit before returning to the sample list. Reopen that sample and choose Restore draft. To start fresh, choose Discard and confirm. Picker, export and recovery still need physical phone verification.
+Install the debug APK. Select a sample or tap **Browse** and choose a local document. PDFs support zoom, text search, page thumbnails and last-page recovery. Office files start in reading mode. Tap **Edit** to make changes. Try appending a plain paragraph in DOCX, changing an existing numeric mark in XLSX or replacing a slide title in PPTX. Then open the three-dot menu and select **Save draft & reopen**. Check the edit before returning to the sample list. Reopen that sample and choose Restore draft. To start fresh, choose Discard and confirm. Picker, export and recovery still need physical phone verification.
 
 ## Home screen
 
