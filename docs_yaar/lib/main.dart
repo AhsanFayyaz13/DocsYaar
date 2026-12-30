@@ -352,6 +352,10 @@ class _SampleEditorState extends State<SampleEditor>
       editor.endShow();
       return;
     }
+    if (editing) {
+      await toggleEdit();
+      return;
+    }
     if (controller != null) finishInput(controller!);
     setState(() => busy = true);
     try {
@@ -427,19 +431,21 @@ class _SampleEditorState extends State<SampleEditor>
             tooltip: context.tr('File actions'),
             onSelected: action,
             itemBuilder: (_) => [
-              if (widget.document?.revision != null)
+              if (editing && widget.document?.revision != null)
                 PopupMenuItem(
                   value: 'original',
                   child: Text(context.tr('Save original')),
                 ),
-              PopupMenuItem(
-                value: 'copy',
-                child: Text(context.tr('Save a copy')),
-              ),
-              PopupMenuItem(
-                value: 'reload',
-                child: Text(context.tr('Save draft & reopen')),
-              ),
+              if (editing)
+                PopupMenuItem(
+                  value: 'copy',
+                  child: Text(context.tr('Save a copy')),
+                ),
+              if (editing)
+                PopupMenuItem(
+                  value: 'reload',
+                  child: Text(context.tr('Save draft & reopen')),
+                ),
               PopupMenuItem(value: 'share', child: Text(context.tr('Share'))),
               PopupMenuItem(
                 value: 'pdf',

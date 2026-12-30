@@ -71,6 +71,8 @@ class _HomeState extends State<_Home> {
   int tab = 0;
   bool loading = true;
   bool searching = false;
+  bool officeAvailable = false;
+  bool useOffice = true;
   ThemeMode mode = ThemeMode.system;
   bool urdu = false;
   @override
@@ -106,10 +108,14 @@ class _HomeState extends State<_Home> {
             .toList();
         mode = ThemeMode.values.byName(saved['theme']);
         urdu = saved['urdu'] == true;
+        useOffice = saved['useOffice'] != false;
         widget.onLanguage(urdu);
         entries = list;
         widget.onTheme(mode);
       }
+      officeAvailable =
+          await _storage.invokeMethod<bool>('officeAvailable') ?? false;
+      if (!mounted) return;
       await refresh();
     } catch (_) {
       if (mounted) {
@@ -139,21 +145,31 @@ class _HomeState extends State<_Home> {
     await Future.wait(
       entries.map((entry) async {
         if (entry.type == 'pdf') return;
-        entry.draft = await DraftStore(
-          Directory(path),
-          entry.type,
-          identity: entry.identity,
-        ).exists();
+        entry.draft =
+            await DraftStore(
+              Directory(path),
+              entry.type,
+              identity: entry.identity,
+            ).exists() ||
+            await officeDraft(path, entry).exists();
       }),
     );
     if (mounted) setState(() {});
   }
 
+  File officeDraft(String path, _Entry entry) =>
+      File('$path/${entry.identity ?? 'sample'}-${entry.type}.office.draft');
+
   Future<void> persist() async {
     try {
       await _storage.invokeMethod<void>(
         'updateLibrary',
-        jsonEncode({'theme': mode.name, 'items': entries, 'urdu': urdu}),
+        jsonEncode({
+          'theme': mode.name,
+          'items': entries,
+          'urdu': urdu,
+          'useOffice': useOffice,
+        }),
       );
     } catch (_) {
       if (mounted) notice(context.tr('Could not save library preferences.'));
@@ -222,6 +238,38 @@ class _HomeState extends State<_Home> {
         return persist();
       }
 
+      if (officeAvailable && useOffice && entry.type != 'pdf') {
+        final path = await _storage.invokeMethod<String>('draftDirectory');
+        final classicDraft =
+            path != null &&
+            await DraftStore(
+              Directory(path),
+              entry.type,
+              identity: entry.identity,
+            ).exists();
+        if (!mounted) return;
+        if (!classicDraft) {
+          final bytes =
+              doc?.bytes ??
+              (await rootBundle.load('assets/sample.${entry.type}')).buffer
+                  .asUint8List();
+          final opened = await _storage.invokeMethod<bool>('openOffice', {
+            'type': entry.type,
+            'name': entry.name,
+            'key': entry.identity ?? 'sample',
+            'source': entry.source,
+            'revision': doc?.revision,
+            'bytes': bytes,
+          });
+          if (!mounted) return;
+          if (opened == true) {
+            await refresh();
+            return;
+          }
+          notice(context.tr('Opening classic editor'));
+        }
+      }
+      if (!mounted) return;
       await Navigator.push(
         context,
         MaterialPageRoute(
@@ -268,6 +316,22 @@ class _HomeState extends State<_Home> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (officeAvailable)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(context.tr('Offline Office editor')),
+                  subtitle: Text(
+                    context.tr(
+                      'Save originals, copies and local drafts. Turn off for classic tools.',
+                    ),
+                  ),
+                  value: useOffice,
+                  onChanged: (value) {
+                    setState(() => useOffice = value);
+                    unawaited(persist());
+                    Navigator.pop(context);
+                  },
+                ),
               Text(
                 context.tr('Language'),
                 style: Theme.of(context).textTheme.titleLarge,

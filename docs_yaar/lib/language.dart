@@ -6,6 +6,9 @@ extension AppLanguage on BuildContext {
 }
 
 const _urdu = {
+  'Offline Office editor': 'آف لائن آفس ایڈیٹر',
+  'Opening classic editor': 'کلاسک ایڈیٹر کھل رہا ہے',
+  'Save originals, copies and local drafts. Turn off for classic tools.': 'اصل فائل، کاپی اور مقامی ڈرافٹ محفوظ کریں۔ کلاسک ٹولز کے لیے بند کریں۔',
   'No changes to save.': 'محفوظ کرنے کے لیے کوئی تبدیلی نہیں۔',
   'New file': 'نئی فائل',
   'Blank document': 'خالی دستاویز',

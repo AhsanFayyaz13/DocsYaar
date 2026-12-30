@@ -45,9 +45,13 @@ public class CheckImport {
         }
         if (!Arrays.equals(doc.data, updated) || !Arrays.equals(Files.readAllBytes(backup),original))
             throw new AssertionError("Backup or rollback damaged");
+        byte[] second = {7,8,9};
+        SafeSave.save(doc, backup.toFile(), SafeSave.digest().digest(updated), second);
+        if (!Arrays.equals(doc.data, second) || !Arrays.equals(Files.readAllBytes(backup),original))
+            throw new AssertionError("Repeated save lost first backup");
         Files.delete(backup);
         Files.delete(backup.getParent());
-        System.out.println("Verified first backup, stale revision refusal and rollback");
+        System.out.println("Verified repeated saves, first backup, stale revision refusal and rollback");
     }
 
     static final Path work = Path.of("docs_yaar/build/import-check");

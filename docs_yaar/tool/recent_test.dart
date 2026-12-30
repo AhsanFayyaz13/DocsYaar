@@ -51,10 +51,18 @@ void main() {
     Future<void> launch(String label) async {
       await tester.pumpWidget(const DocsYaarApp());
       await until(find.text(label));
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 200)),
-      );
-      await tester.pump();
+      // Home renders Browse before the async draft-directory checks finish.
+      for (
+        var n = 0;
+        n < 160 && find.byType(CircularProgressIndicator).evaluate().isNotEmpty;
+        n++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byType(CircularProgressIndicator), findsNothing);
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text(label));
       await tester.pumpAndSettle();

@@ -52,6 +52,11 @@ class MainActivity : FlutterActivity() {
         bridge = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "docsyaar/storage")
         bridge.setMethodCallHandler { call, result ->
                 when {
+                    call.method == "officeAvailable" -> result.success(
+                        android.os.Build.VERSION.SDK_INT >= 26 && runCatching {
+                            assets.open("office/app.js").use { it.read() >= 0 }
+                        }.getOrDefault(false)
+                    )
                     call.method == "takeIncoming" -> {
                         result.success(incoming?.toString())
                         incoming = null
@@ -95,6 +100,37 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                     pending != null -> result.error("busy", "Finish the current file request first.", null)
+                    call.method == "openOffice" -> {
+                        val ext = call.argument<String>("type")
+                        val key = call.argument<String>("key")
+                        val bytes = call.argument<ByteArray>("bytes")
+                        if (ext !in listOf("docx", "xlsx", "pptx") || key == null ||
+                            !key.matches(Regex("sample|[0-9a-f]{64}")) || bytes == null ||
+                            bytes.isEmpty() || bytes.size > OfficeImport.MAX_BYTES) {
+                            result.error("invalid", "Invalid Office document", null)
+                        } else {
+                            pending = result
+                            val request = Intent(this, OfficeActivity::class.java)
+                                .putExtra("type", ext).putExtra("key", key)
+                                .putExtra("source", call.argument<String>("source"))
+                                .putExtra("revision", call.argument<ByteArray>("revision"))
+                                .putExtra("name", call.argument<String>("name"))
+                            files.execute {
+                                try {
+                                    checkMemory(bytes.size.toLong())
+                                    val file = java.io.File.createTempFile("office-", ".input", noBackupFilesDir)
+                                    file.writeBytes(bytes)
+                                    request.putExtra("file", file.name)
+                                    runOnUiThread { launch(request, 6105, result) }
+                                } catch (e: Exception) {
+                                    runOnUiThread {
+                                        pending = null
+                                        result.error("office", "Could not stage document", null)
+                                    }
+                                }
+                            }
+                        }
+                    }
                     call.method == "picture" -> {
                         launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                             addCategory(Intent.CATEGORY_OPENABLE)
@@ -250,6 +286,12 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == 6105) {
+            val reply = pending
+            pending = null
+            reply?.success(resultCode == Activity.RESULT_OK)
+            return
+        }
         if (requestCode != openCode && requestCode != copyCode && requestCode != pictureCode && requestCode != createCode) {
             super.onActivityResult(requestCode, resultCode, data)
             return

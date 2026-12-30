@@ -33,6 +33,47 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets(
+    'Office button opens the validated revision and remembers the editor preference',
+    (tester) async {
+      final opens = <Map>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        switch (call.method) {
+          case 'library':
+            return library;
+          case 'updateLibrary':
+            library = call.arguments as String;
+            return null;
+          case 'officeAvailable':
+            return true;
+          case 'openOffice':
+            opens.add(call.arguments as Map);
+            return true;
+        }
+        return null;
+      });
+      await home(tester, 390);
+      await tester.tap(find.text('Data Structures Assignment'));
+      await tester.pumpAndSettle();
+      expect(opens.single['key'], 'sample');
+      expect(opens.single['type'], 'docx');
+      expect(opens.single['source'], isNull);
+      expect(opens.single['bytes'], isNotEmpty);
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Offline Office editor'));
+      await tester.pumpAndSettle();
+      expect(library, contains('"useOffice":false'));
+      await tester.pumpWidget(const SizedBox());
+      await home(tester, 390);
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+        isFalse,
+      );
+    },
+  );
   testWidgets('Star, filter, search and restore preferences', (tester) async {
     await home(tester, 360);
     await tester.tap(find.byTooltip('Star Semester Marks'));

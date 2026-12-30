@@ -6,6 +6,10 @@ plugins {
 
 android {
     namespace = "com.docsyaar.docs_yaar"
+    val officeAssets = rootProject.file("../../.tools/office-assets")
+    if (officeAssets.resolve("office/app.js").isFile) {
+        sourceSets.getByName("main").assets.srcDir(officeAssets)
+    }
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 

@@ -1,0 +1,99 @@
+const {chromium}=require('../.tools/oo-dev/node_modules/playwright-core')
+const fs=require('fs'),path=require('path')
+const mime={html:'text/html',css:'text/css',js:'text/javascript',json:'application/json',wasm:'application/wasm',png:'image/png',svg:'image/svg+xml',woff:'font/woff',woff2:'font/woff2',ttf:'font/ttf',xml:'application/xml'}
+;(async()=>{
+const b=await chromium.launch({channel:'chrome',args:['--disable-background-networking'],chromiumSandbox:true})
+try{
+const work=path.resolve(__dirname,'../results/integration')
+fs.mkdirSync(work,{recursive:true})
+process.chdir(work)
+const stress=process.argv.includes('--stress')
+const inputs=stress?JSON.parse(fs.readFileSync('../step2/files.json','utf8')):[]
+for(const file of stress?[...inputs.map(name=>'../step2/'+name),'../DocsYaar-Reading/Field-reports.docx','../DocsYaar-Reading/Shipment-ledger.xlsx','../DocsYaar-Reading/Depot-review.pptx','../rich.docx']:['../../docs_yaar/assets/sample.docx','../../docs_yaar/assets/marks.xlsx','../../docs_yaar/assets/sample.pptx']){
+const ext=file.split('.').pop(), id=path.basename(file)
+const p=await b.newPage({serviceWorkers:'block',viewport:{width:1100,height:800}})
+try{
+let missed=0
+p.on('pageerror',e=>console.log('err',e.message.slice(0,130)))
+p.on('console',m=>{if(m.type()==='error'&&missed++<12)console.log(m.text().slice(0,160))})
+await p.route('**/*',async route=>{
+const u=new URL(route.request().url())
+if(u.origin!=='https://lab.invalid')return route.abort()
+if(u.pathname==='/input.'+ext){
+ const data=await p.evaluate(()=>window.output)
+ if(data)return route.fulfill({body:Buffer.from(data,'base64'),contentType:'application/octet-stream'})
+}
+if(u.pathname==='/vendor/plugins.json')return route.fulfill({json:{pluginsData:[],uri:''}})
+const name=decodeURIComponent(u.pathname.slice(1))
+const src=name==='input.'+ext?file:'../../.tools/office-assets/office/'+name
+if(name.includes('..')||name.includes('\\')||!fs.existsSync(src)||!fs.statSync(src).isFile()){if(missed++<12)console.log('missing',name);return route.fulfill({status:404})}
+return route.fulfill({path:src,contentType:mime[name.split('.').pop()]||'application/octet-stream'})
+})
+await p.addInitScript(()=>{window.Office={hasOriginal:()=>false,filename:()=> 'Test document',setEditing(v){this.editing=v},parts:[],chunk(i,s){if(!this.editing){this.illegalWrite=true;throw Error('View write')}if(i===0)this.parts=[];this.parts.push(s);return true},finish(mode){console.info('saved '+mode);window.output=this.parts.join('');window.mode=mode;setTimeout(()=>mode==='leave'?draftReady():saved('Draft saved'),100)},exitEditor(){window.exited=true},close(){window.leave()}}})
+const start=Date.now()
+await p.goto('https://lab.invalid/index.html#'+ext)
+const view=()=>p.waitForFunction(()=>!document.querySelector('#edit').disabled&&document.querySelector('#save').hidden&&!Office.editing,null,{timeout:60000})
+await view()
+console.log(id,'view ms',Date.now()-start)
+await p.waitForTimeout(1750)
+let viewerFound=false
+for(const frame of p.frames()){
+const result=await frame.evaluate(()=>{const ed=window.Asc?.editor||window.editor;if(!ed)return null;return [ed.isViewMode,ed.asc_isDocumentModified?.(),ed.asc_getWorksheetsCount?.(),ed.getCountPages?.(),ed.asc_getCountPages?.(),ed.WordControl?.m_oLogicDocument?.Slides?.length,ed.WordControl?.m_oDrawingDocument?.m_lPagesCount] }).catch(()=>null)
+if(result){
+ console.log(id,JSON.stringify(result))
+ if(result[0]===true&&result.slice(2).some(n=>n>0))viewerFound=true
+}
+}
+if(!viewerFound)throw Error('No read-only SDK with pages or sheets')
+await p.screenshot({path:'integrated-'+id+'.png'})
+await p.mouse.click(550,420)
+await p.keyboard.type('Should stay read only')
+await p.mouse.wheel(0,600)
+await p.evaluate(()=>window.flushDraft())
+if(await p.evaluate(()=>Office.illegalWrite||Office.parts.length||window.mode))throw Error('View created draft')
+for(const frame of p.frames()){
+ const flags=await frame.evaluate(()=>{const ed=window.Asc?.editor||window.editor;return ed?[ed.isViewMode,ed.asc_isDocumentModified?.()]:null})
+ if(flags&&(flags[0]===false||flags[1]))throw Error('Viewer not read only')
+}
+if(stress){
+ await p.waitForTimeout(700)
+ await p.screenshot({path:'scroll-'+id+'.png'})
+ await p.click('#close')
+ await p.waitForFunction(()=>window.exited)
+ continue
+}
+await p.click('#edit')
+await p.waitForFunction(()=>!document.querySelector('#save').disabled&&Office.editing,null,{timeout:60000})
+await p.waitForTimeout(850)
+console.log(id,'edit ready')
+if(ext==='docx'){
+ await p.mouse.click(550,420)
+ await p.keyboard.press('Control+End')
+ await p.keyboard.press('Enter')
+ await p.keyboard.type('Integration test')
+ await p.waitForFunction(()=>window.mode==='draft',null,{timeout:14000})
+ console.log('draft ok')
+ await p.waitForTimeout(550)
+ await p.evaluate(()=>{window.mode=null})
+ await p.keyboard.type(' second change')
+ await p.waitForFunction(()=>window.mode==='draft',null,{timeout:15000})
+ console.log('second draft ok')
+ fs.writeFileSync('repeat-draft.docx',Buffer.from(await p.evaluate(()=>window.output),'base64'))
+ await p.waitForTimeout(400)
+}
+await p.click('#save')
+await p.waitForFunction(()=>window.mode==="copy",null,{timeout:40000})
+const buf=Buffer.from(await p.evaluate(()=>window.output),'base64')
+console.log('saved',id,buf.length,buf.subarray(0,2).toString())
+fs.writeFileSync('integration-'+id,buf)
+await p.waitForTimeout(400)
+await p.click('#edit')
+await view()
+if(await p.evaluate(()=>Office.illegalWrite))throw Error('Write outside Edit')
+console.log(id,'returned to view')
+await p.click('#close')
+await p.waitForFunction(()=>window.exited,null,{timeout:10000})
+}catch(e){console.log(id,e.message);await p.screenshot({path:'error-'+id+'.png'});process.exitCode=1}finally{await p.close()}
+}
+}finally{await b.close()}
+})()

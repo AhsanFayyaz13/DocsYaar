@@ -20,3 +20,4 @@ results/
 **/*.aab
 **/.kotlin/
 **/__pycache__/
+/For testing/
