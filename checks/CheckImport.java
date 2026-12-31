@@ -74,9 +74,73 @@ public class CheckImport {
         }
         return raw.toByteArray();
     }
+    static byte[] odf(String kind, String body) throws IOException {
+        String ns = "urn:oasis:names:tc:opendocument:xmlns:";
+        String xml = "<office:document-content";
+        for (String prefix : List.of("office","table","draw","text"))
+            xml += " xmlns:" + prefix + "=\"" + ns + (prefix.equals("draw") ? "drawing" : prefix) + ":1.0\"";
+        xml += "><office:body><office:" + kind + ">" + body + "</office:" + kind
+            + "></office:body></office:document-content>";
+        ByteArrayOutputStream raw = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(raw)) {
+            zip.putNextEntry(new ZipEntry("mimetype"));
+            zip.write(("application/vnd.oasis.opendocument." + kind).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            zip.closeEntry();
+            zip.putNextEntry(new ZipEntry("content.xml"));
+            zip.write(xml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+        return raw.toByteArray();
+    }
+
+    static void verifyOpenDocument() throws IOException {
+        String text = "<text:p>نور<text:s text:c='2'/><text:span>👩🏽‍💻</text:span><text:tab/>001</text:p>";
+        byte[] doc = odf("text",text);
+        byte[] slides = odf("presentation","<draw:page>" + text + "</draw:page>");
+        String sheet = "<table:table table:name='A'><table:table-row table:number-rows-repeated='2'>"
+            + "<table:table-cell/><table:table-cell office:value='12' table:number-columns-repeated='2'/>"
+            + "<table:table-cell table:number-columns-repeated='1000'/></table:table-row></table:table>";
+        String row = "\"\"\t\"12\"\t\"12\"\n";
+        String expected = "نور  👩🏽‍💻\t001\n";
+        if (!new String(accept(doc,"odt"),java.nio.charset.StandardCharsets.UTF_8).equals(expected)
+            || !new String(accept(slides,""),java.nio.charset.StandardCharsets.UTF_8).equals("[1]\n" + expected)
+            || !new String(accept(odf("spreadsheet",sheet),"ods"),java.nio.charset.StandardCharsets.UTF_8)
+                .equals("\"[A]\"\n" + row + row)) throw new AssertionError("ODF previews");
+        for (byte[] input : List.of(slides, odf("spreadsheet",sheet), odf("text","<text:h>Title</text:h>" + text))) {
+            var preview = OfficeImport.open(new ByteArrayInputStream(input), "", work.toFile());
+            if (!preview.headings.equals(List.of(0))) throw new AssertionError("Missing heading " + preview.type);
+        }
+        String spaced = sheet.replace("<table:table-row ", "<table:table-row table:number-rows-repeated='4'/><table:table-row ");
+        var numbered = OfficeImport.open(new ByteArrayInputStream(odf("spreadsheet", spaced)), "ods", work.toFile());
+        if (!numbered.rowNumbers.equals(List.of(0,5,6))) throw new AssertionError("Blank row offsets");
+        reject(doc,"xlsx");
+        reject(doc,"ods");
+        reject(odf("text","<text:p>broken"),"odt");
+        reject(odf("text","<!DOCTYPE x>"),"odt");
+        reject(odf("spreadsheet",sheet.replace("repeated='2'", "repeated='1048576'")),"ods");
+        System.out.println("OpenDocument checks passed");
+    }
+
     public static void main(String[] args) throws IOException {
         Files.createDirectories(work);
         verifySave();
+        verifyOpenDocument();
+        Path rich = Path.of("results/rich.docx");
+        if (Files.exists(rich)) {
+            byte[] xml = OfficeImport.readingPart(accept(Files.readAllBytes(rich), "docx"));
+            try (ZipFile zip = new ZipFile(rich.toFile())) {
+                if (!Arrays.equals(xml, zip.getInputStream(zip.getEntry("word/document.xml")).readAllBytes()))
+                    throw new AssertionError("Word reading copy changed");
+            }
+            Files.write(work.resolve("rich.xml"), xml);
+        }
+        for (byte[] bad : List.of(new byte[0], sample("other.xml", 1))) {
+            try {
+                OfficeImport.readingPart(bad);
+                throw new AssertionError("Empty preview accepted");
+            } catch (IOException expected) { }
+        }
+
         for (String kind : List.of("csv","tsv","txt")) {
             byte[] input = "نام,Name\r\nنور,Noor".getBytes(java.nio.charset.StandardCharsets.UTF_8);
             if (!Arrays.equals(input,accept(input,kind))) throw new AssertionError(kind);

@@ -63,7 +63,7 @@ class _StyledSheet extends SmlWorksheet {
     String? fill, ink;
     bool? bold;
     for (final rule in rules) {
-      if (!rule.applies(source)) continue;
+      if (!rule.applies(source, super.cellOrNull)) continue;
       fill ??= rule.style.fill;
       ink ??= rule.style.ink;
       bold ??= rule.style.bold;
@@ -90,6 +90,12 @@ class _StyledSheet extends SmlWorksheet {
 
 typedef _Style = ({String? fill, String? ink, bool? bold});
 
+typedef _Reference = ({int col, int row, bool fixedCol, bool fixedRow});
+
+final _comparison = RegExp(
+  r'^=?\s*(\$?)([A-Za-z]{1,3})(\$?)([1-9]\d{0,6})\s*(<=|>=|<>|=|<|>)\s*([+-]?(?:\d+\.?\d*|\.\d+))$',
+);
+
 class _Rule {
   _Rule(
     this.ranges,
@@ -99,6 +105,7 @@ class _Rule {
     this.op,
     this.text,
     this.bounds,
+    this.reference,
   );
   final List<SmlRange> ranges;
   final _Style style;
@@ -107,7 +114,9 @@ class _Rule {
   final String op, text;
   final List<double> bounds;
 
-  bool applies(SmlCell cell) {
+  final _Reference? reference;
+
+  bool applies(SmlCell cell, SmlCell? Function(SmlCellRef) lookup) {
     if (!ranges.any((r) => r.containsRef(cell.ref))) return false;
     if (text.isNotEmpty) {
       final value = cell.asString.toLowerCase();
@@ -119,7 +128,15 @@ class _Rule {
         _ => false,
       };
     }
-    final n = cell.value;
+    final ref = reference;
+    final n = ref == null
+        ? cell.value
+        : lookup(
+            SmlCellRef(
+              ref.col + (ref.fixedCol ? 0 : cell.ref.col),
+              ref.row + (ref.fixedRow ? 0 : cell.ref.row),
+            ),
+          )?.value;
     if (n is! num || !n.isFinite || bounds.isEmpty) return false;
     final a = bounds.first;
     return switch (op) {
@@ -262,11 +279,41 @@ List<_Rule> _rules(XmlElement root, List<_Style> styles) {
       if (id == null || id < 0 || id >= styles.length) continue;
       final type = rule.getAttribute('type') ?? '';
       final text = (rule.getAttribute('text') ?? '').toLowerCase();
-      final op = type == 'cellIs'
+      _Reference? reference;
+      var op = type == 'cellIs'
           ? rule.getAttribute('operator') ?? 'equal'
           : type;
       final bounds = <double>[];
-      if (type == 'cellIs') {
+      if (type == 'expression') {
+        // Accept one A1 comparison only. Never run arbitrary workbook formulas.
+        final formula = rule.firstChild('formula')?.text.trim();
+        if (formula == null || formula.length > 96 || ranges.length != 1) {
+          continue;
+        }
+        final m = _comparison.firstMatch(formula);
+        if (m == null) continue;
+        final threshold = double.tryParse(m[6]!);
+        if (threshold == null || !threshold.isFinite) continue;
+        final target = SmlCellRef.parse(m[2]! + m[4]!);
+        final anchor = ranges.first.start;
+        final fixedCol = m[1]!.isNotEmpty;
+        final fixedRow = m[3]!.isNotEmpty;
+        reference = (
+          col: target.col - (fixedCol ? 0 : anchor.col),
+          row: target.row - (fixedRow ? 0 : anchor.row),
+          fixedCol: fixedCol,
+          fixedRow: fixedRow,
+        );
+        op = const {
+          '<': 'lessThan',
+          '<=': 'lessThanOrEqual',
+          '>': 'greaterThan',
+          '>=': 'greaterThanOrEqual',
+          '=': 'equal',
+          '<>': 'notEqual',
+        }[m[5]]!;
+        bounds.add(threshold);
+      } else if (type == 'cellIs') {
         final formulas = rule.childrenNamed('formula');
         for (final f in formulas) {
           final n = double.tryParse(f.text);
@@ -285,6 +332,7 @@ List<_Rule> _rules(XmlElement root, List<_Style> styles) {
           op,
           text,
           bounds,
+          reference,
         ),
       );
       if (rules.length > 256) return [];

@@ -18,7 +18,38 @@ public final class OfficeImport {
     public static final class Document {
         public final String type;
         public final byte[] bytes;
-        Document(String type, byte[] bytes) { this.type = type; this.bytes = bytes; }
+        public final List<Integer> headings, rowNumbers;
+        Document(String type, byte[] bytes) { this(type, bytes, Collections.emptyList(), Collections.emptyList()); }
+        Document(String type, byte[] bytes, List<Integer> headings, List<Integer> rowNumbers) {
+            this.type = type;
+            this.bytes = bytes;
+            this.headings = headings;
+            this.rowNumbers = rowNumbers;
+        }
+    }
+
+    // Only the current working copy is eligible. Bound decompression even for
+    // drafts saved by the editor, which do not go through the picker again.
+    public static byte[] readingPart(byte[] input) throws IOException {
+        int total = 0, entries = 0;
+        byte[] buffer = new byte[16384];
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(input))) {
+            for (ZipEntry e; (e = zip.getNextEntry()) != null;) {
+                check(++entries <= 2048, "Too many archive entries.");
+                boolean body = "word/document.xml".equals(e.getName());
+                ByteArrayOutputStream data = body ? new ByteArrayOutputStream() : null;
+                for (int n; (n = zip.read(buffer)) != -1;) {
+                    total += n;
+                    check(total <= MAX_TOTAL, "Preview too large.");
+                    if (body) {
+                        check(data.size() + n <= 4 * MIB, "Text preview too large.");
+                        data.write(buffer, 0, n);
+                    }
+                }
+                if (body && data.size() > 0) return data.toByteArray();
+            }
+        }
+        throw new IOException("Missing document body.");
     }
 
     public static byte[] read(InputStream input, String type, File cache) throws IOException {
@@ -52,8 +83,9 @@ public final class OfficeImport {
             case "docx": main = "word/document.xml"; break;
             case "xlsx": main = "xl/workbook.xml"; break;
             case "pptx": main = "ppt/presentation.xml"; break;
+            case "odt": case "ods": case "odp": main = "content.xml"; break;
             case "":
-                check(zipHeader, "Choose DOCX, XLSX, PPTX, PDF, CSV, TSV or TXT.");
+                check(zipHeader, "Choose an Office, OpenDocument, PDF or text file.");
                 main = null;
                 break;
             default: throw new IOException("Unsupported file type.");
@@ -73,6 +105,11 @@ public final class OfficeImport {
             try (ZipFile zip = new ZipFile(temp);
                  ZipOutputStream out = new ZipOutputStream(data)) {
                 check(zip.size() <= 2048, "Too many archive entries.");
+                if (zip.getEntry("mimetype") != null && zip.getEntry("content.xml") != null) {
+                    check(zip.getEntry("[Content_Types].xml") == null, "Ambiguous document.");
+                    return OpenDocumentPreview.read(zip, type);
+                }
+                check(!"content.xml".equals(main), "Invalid OpenDocument package.");
                 if (main == null) {
                     String[] parts = {"word/document.xml", "xl/workbook.xml", "ppt/presentation.xml"};
                     String[] formats = {"docx", "xlsx", "pptx"};

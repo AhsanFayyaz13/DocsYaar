@@ -82,6 +82,7 @@ class _ChartPanel extends StatefulWidget {
 
 class _ChartPanelState extends State<_ChartPanel> {
   int current = 0;
+  bool graph = false;
   @override
   Widget build(BuildContext context) {
     final charts = widget.book.charts;
@@ -89,6 +90,14 @@ class _ChartPanelState extends State<_ChartPanel> {
     final data = series.points(widget.book.workbook);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final supported =
+        data.bars.isNotEmpty &&
+        switch (series.kind) {
+          'columnChart' || 'lineChart' => true,
+          'pieChart' || 'doughnutChart' =>
+            data.bars.every((p) => p.$2 >= 0) && data.bars.any((p) => p.$2 > 0),
+          _ => false,
+        };
     final min = data.bars.fold<num>(0, (m, p) => p.$2 < m ? p.$2 : m);
     final max = data.bars.fold<num>(0, (m, p) => p.$2 > m ? p.$2 : m);
     final extent = max.abs() > min.abs() ? max.abs() : min.abs();
@@ -145,13 +154,23 @@ class _ChartPanelState extends State<_ChartPanel> {
                           : () => setState(() => current++),
                       icon: const Icon(Icons.chevron_right),
                     ),
+                  if (supported)
+                    IconButton(
+                      tooltip: context.tr(graph ? 'Chart data' : 'Show graph'),
+                      icon: Icon(
+                        graph ? Icons.list : Icons.insert_chart_outlined,
+                      ),
+                      onPressed: () => setState(() => graph = !graph),
+                    ),
                   const CloseButton(),
                 ],
               ),
             ),
             const Divider(),
             Expanded(
-              child: data.bars.isEmpty
+              child: graph && supported
+                  ? _SeriesGraph(series.kind, data.bars, key: ValueKey(current))
+                  : data.bars.isEmpty
                   ? Center(child: Text(context.tr('No chart values available')))
                   : ListView.builder(
                       key: ValueKey(current),

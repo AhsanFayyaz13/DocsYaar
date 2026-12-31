@@ -220,6 +220,17 @@ public class OfficeActivity extends Activity {
         byte[] json="{\"pluginsData\":[],\"uri\":\"\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         return new WebResourceResponse("application/json","UTF-8",new ByteArrayInputStream(json));
       }
+      if(p.equals("/reading-part") && "docx".equals(EXT[index])){
+        try{
+          Map<String,String> headers=new HashMap<>();
+          headers.put("Cache-Control","no-store");
+          headers.put("X-Content-Type-Options","nosniff");
+          return new WebResourceResponse("text/plain","UTF-8",200,"OK",headers,
+              new ByteArrayInputStream(OfficeImport.readingPart(input)));
+        }catch(IOException ignored){
+          return new WebResourceResponse("text/plain","UTF-8",404,"Unavailable",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
+        }
+      }
       if(p.equals("/input."+EXT[index]))return new WebResourceResponse(MIME[index],null,new ByteArrayInputStream(input));
       String ext=p.substring(p.lastIndexOf('.')+1);
       String mime=MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);

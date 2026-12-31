@@ -3,8 +3,14 @@ part of 'sample_preservation.dart';
 // Chart series use simple local A1 ranges when available. Never evaluate links,
 // names or chart formulas. Cached points are only a saved snapshot.
 class ChartSeriesData {
-  ChartSeriesData._(this.title, this.name, this._values, this._labels);
-  final String title, name;
+  ChartSeriesData._(
+    this.title,
+    this.name,
+    this.kind,
+    this._values,
+    this._labels,
+  );
+  final String title, name, kind;
   final _Points _values, _labels;
 
   ({bool cached, List<(String, num)> bars}) points(SmlWorkbook book) {
@@ -179,6 +185,10 @@ Iterable<ChartSeriesData> _series(XmlElement chart) sync* {
       yield ChartSeriesData._(
         heading,
         name,
+        group.localName == 'barChart' &&
+                group.firstChild('barDir')?.getAttribute('val') == 'col'
+            ? 'columnChart'
+            : group.localName,
         _Points(value),
         _Points(series.firstChild('cat') ?? series.firstChild('xVal')),
       );

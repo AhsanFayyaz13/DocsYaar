@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-const textFormats = {'csv', 'tsv', 'txt'};
+const openDocumentFormats = {'odt', 'ods', 'odp'};
+const textFormats = {'csv', 'tsv', 'txt', ...openDocumentFormats};
+bool isPlainPreview(String type) => const {'txt', 'odt', 'odp'}.contains(type);
 
 String _decode(Uint8List bytes) {
   if (bytes.length >= 2 &&
@@ -57,14 +59,15 @@ TextTable parseText(Uint8List bytes, String type, {String? delimiter}) {
     rows.add(row);
   }
 
-  if (type == 'txt') {
+  if (isPlainPreview(type)) {
     for (final line in LineSplitter.split(source)) {
       if (line.length > 65536) throw const FormatException('Preview limit');
       add([line]);
     }
     return TextTable(rows, 1);
   }
-  var separator = delimiter ?? (type == 'tsv' ? '\t' : _delimiter(source));
+  var separator =
+      delimiter ?? (type == 'tsv' || type == 'ods' ? '\t' : _delimiter(source));
   final directive = RegExp(
     r'^sep=([,;\t])(?:\r\n|\r|\n)',
     caseSensitive: false,

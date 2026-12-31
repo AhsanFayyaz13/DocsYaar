@@ -74,8 +74,12 @@ void main() {
               'type': type,
               'source': 'content://file',
               'name': 'sample.$type',
+              if (type == 'ods') 'rowNumbers': [0, 5],
+              if (openDocumentFormats.contains(type)) 'headings': [0],
               'bytes': utf8.encode(
-                type == 'txt'
+                type == 'ods'
+                    ? '"[Sheet A]"\n"نور"\t"001"\n'
+                    : isPlainPreview(type)
                     ? 'نور\n001'
                     : 'نور${type == 'tsv' ? '\t' : ','}001',
               ),
@@ -100,12 +104,31 @@ void main() {
           );
         }
         await tester.pumpAndSettle();
-        expect(find.text('Read only'), findsOneWidget);
+        expect(
+          find.text(
+            openDocumentFormats.contains(type)
+                ? 'Read only · Text preview'
+                : 'Read only',
+          ),
+          findsOneWidget,
+        );
         expect(find.text('001'), findsOneWidget);
         expect(find.text('نور'), findsOneWidget);
+        expect(
+          tester.widget<EditableText>(find.text('نور')).textDirection,
+          TextDirection.rtl,
+        );
+        if (openDocumentFormats.contains(type)) {
+          if (type == 'ods') expect(find.text('5'), findsOneWidget);
+          final label = type == 'ods' ? '[Sheet A]' : 'نور';
+          expect(
+            tester.widget<EditableText>(find.text(label)).style.fontWeight,
+            FontWeight.bold,
+          );
+        }
         expect(find.text('Edit'), findsNothing);
         expect(calls, isNot(contains('openOffice')));
-        if (type == 'txt') {
+        if (isPlainPreview(type) || openDocumentFormats.contains(type)) {
           expect(find.text('Save as Excel'), findsNothing);
         } else {
           expect(find.text('Save as Excel'), findsOneWidget);

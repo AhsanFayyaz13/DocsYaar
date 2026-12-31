@@ -45,6 +45,9 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="content" />
                 <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/vnd.oasis.opendocument.text" />
+                <data android:mimeType="application/vnd.oasis.opendocument.spreadsheet" />
+                <data android:mimeType="application/vnd.oasis.opendocument.presentation" />
                 <data android:mimeType="text/csv" />
                 <data android:mimeType="application/csv" />
                 <data android:mimeType="text/tab-separated-values" />
@@ -57,6 +60,9 @@
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/vnd.oasis.opendocument.text" />
+                <data android:mimeType="application/vnd.oasis.opendocument.spreadsheet" />
+                <data android:mimeType="application/vnd.oasis.opendocument.presentation" />
                 <data android:mimeType="text/csv" />
                 <data android:mimeType="application/csv" />
                 <data android:mimeType="text/tab-separated-values" />

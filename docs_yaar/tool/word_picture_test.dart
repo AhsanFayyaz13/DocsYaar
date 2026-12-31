@@ -9,6 +9,54 @@ import 'package:quds_office_editor/quds_office_editor.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test(
+    'Word resolves Latin and complex script theme fonts for display',
+    () async {
+      final input = ZipReader.fromBytes(
+        File('assets/sample.docx').readAsBytesSync(),
+      );
+      final out = ZipWriter();
+      for (final path in input.fileNames) {
+        if (path == 'word/theme/theme1.xml') {
+          out.addFile(
+            path,
+            utf8.encode(
+              '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+              '<a:themeElements><a:fontScheme><a:majorFont><a:latin typeface="Cambria"/>'
+              '</a:majorFont><a:minorFont><a:cs typeface="Noto Nastaliq Urdu"/>'
+              '</a:minorFont></a:fontScheme></a:themeElements></a:theme>',
+            ),
+          );
+        } else if (path == 'word/document.xml') {
+          out.addFile(
+            path,
+            utf8.encode(
+              utf8
+                  .decode(input.read(path))
+                  .replaceFirst(
+                    '<w:body>',
+                    '<w:body><w:p><w:r><w:rPr><w:rFonts w:asciiTheme="majorHAnsi" '
+                        'w:cstheme="minorBidi"/></w:rPr><w:t>Title نور</w:t></w:r></w:p>',
+                  ),
+            ),
+          );
+        } else {
+          out.addFile(path, input.read(path));
+        }
+      }
+      final original = out.close();
+      final (bytes, _) = await displayCopy('docx', original);
+      final xml = utf8.decode(
+        ZipReader.fromBytes(bytes).read('word/document.xml'),
+      );
+      expect(xml, contains('w:ascii="Cambria"'));
+      expect(xml, contains('w:cs="Noto Nastaliq Urdu"'));
+      final c = await openSample('docx', original);
+      addTearDown(c.dispose);
+      expect(await saveSample(c), orderedEquals(original));
+    },
+  );
+
+  test(
     'Picture report retains media and centers the floating picture',
     () async {
       final input = await File('../results/step2/picture.docx').readAsBytes();
@@ -88,19 +136,22 @@ void main() {
     expect(color, isNotNull);
     expect(color, isNot(0xFFFFFF));
   });
-  test('Picture report moves trailing cover page break onto ABSTRACT', () async {
-    final input = await File('../results/step2/picture.docx').readAsBytes();
-    final (copy, _) = await displayCopy('docx', input);
-    final doc = XmlDocument.parse(
-      utf8.decode(ZipReader.fromBytes(copy).read('word/document.xml')),
-    );
-    final paragraphs = doc.root!.firstChild('body')!.childrenNamed('p');
-    final abstractPara = paragraphs.firstWhere(
-      (p) => p.childrenNamed('r').any((r) => r.text.contains('ABSTRACT')),
-    );
-    expect(
-      abstractPara.firstChild('pPr')?.firstChild('pageBreakBefore'),
-      isNotNull,
-    );
-  });
+  test(
+    'Picture report moves trailing cover page break onto ABSTRACT',
+    () async {
+      final input = await File('../results/step2/picture.docx').readAsBytes();
+      final (copy, _) = await displayCopy('docx', input);
+      final doc = XmlDocument.parse(
+        utf8.decode(ZipReader.fromBytes(copy).read('word/document.xml')),
+      );
+      final paragraphs = doc.root!.firstChild('body')!.childrenNamed('p');
+      final abstractPara = paragraphs.firstWhere(
+        (p) => p.childrenNamed('r').any((r) => r.text.contains('ABSTRACT')),
+      );
+      expect(
+        abstractPara.firstChild('pPr')?.firstChild('pageBreakBefore'),
+        isNotNull,
+      );
+    },
+  );
 }

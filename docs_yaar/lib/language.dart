@@ -20,6 +20,7 @@ const _urdu = {
   'Share': 'شیئر کریں',
   'Export PDF': 'پی ڈی ایف بنائیں',
   'Export active sheet as CSV':'موجودہ شیٹ CSV میں محفوظ کریں',
+  'Read only · Text preview': 'صرف مطالعہ · متن کا پیش منظر',
   'Export CSV':'CSV بنائیں',
   'Save as Excel':'ایکسل میں محفوظ کریں',
   'Save values only. Formulas and styles stay in the workbook. Text starting like a formula gets a protective apostrophe.':'صرف قدریں محفوظ ہوں گی۔ فارمولے اور انداز ورک بک میں رہیں گے۔ فارمولے جیسے متن کے شروع میں حفاظتی علامت لگے گی۔',
@@ -114,6 +115,7 @@ const _urdu = {
   'Purple': 'جامنی',
 
   'Read only': 'صرف مطالعہ',
+  'Show graph': 'گراف دکھائیں',
   'Chart data': 'چارٹ کا ڈیٹا',
   'Saved values': 'محفوظ شدہ قدریں',
   'Workbook values': 'ورک بک کی قدریں',
@@ -158,8 +160,8 @@ const _urdu = {
   'Recently opened': 'حال ہی میں کھولی گئی فائلیں',
   'Open a file': 'فائل کھولیں',
   'Browse': 'فائل چنیں',
-  'DOCX, XLSX, PPTX, PDF, CSV, TSV, TXT\nUp to 24 MiB':
-      'DOCX, XLSX, PPTX, PDF, CSV, TSV, TXT\nزیادہ سے زیادہ ۲۴ ایم بی',
+  'DOCX, XLSX, PPTX, PDF, CSV, TSV, TXT, ODT, ODS, ODP\nUp to 24 MiB':
+      'DOCX, XLSX, PPTX, PDF, CSV, TSV, TXT, ODT, ODS, ODP\nزیادہ سے زیادہ ۲۴ ایم بی',
   'Preview limit reached. Try a smaller file.': 'پیش نظارہ کے لیے چھوٹی فائل منتخب کریں۔',
   'Check the separators and quotes, or save as UTF-8.': 'کالم اور کوٹیشن چیک کریں یا فائل UTF-8 میں محفوظ کریں۔',
   'Text size': 'تحریر کا سائز',

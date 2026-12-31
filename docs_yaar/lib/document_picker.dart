@@ -16,6 +16,8 @@ class PickedDocument {
     this.bytes,
     this.identity,
     this.revision,
+    this.headings,
+    this.rowNumbers,
   );
   final String type;
   final String name;
@@ -23,6 +25,8 @@ class PickedDocument {
   final Uint8List bytes;
   final String identity;
   final Uint8List? revision;
+  final Set<int> headings;
+  final List<int> rowNumbers;
 
   static Future<PickedDocument?> pick([String? sourceUri]) async {
     final data = await _channel.invokeMapMethod<String, dynamic>(
@@ -52,6 +56,8 @@ class PickedDocument {
       bytes,
       identity,
       data['revision'] as Uint8List?,
+      (data['headings'] as List?)?.whereType<int>().toSet() ?? const <int>{},
+      (data['rowNumbers'] as List?)?.cast<int>() ?? const <int>[],
     );
   }
 }

@@ -1,3 +1,4 @@
+import {readingContent} from './reading.js'
 import {createEditor,loadApi,buildDocsConfig} from '../../.tools/zen/packages/oo-offline/src/index.ts'
 const type=location.hash.slice(1)
 const status=document.querySelector('#status'), button=document.querySelector('#save')
@@ -64,7 +65,44 @@ function changed(){
  timer=setTimeout(()=>save('draft'),3000)
 }
 document.querySelector('#close').onclick=()=>Office.close()
+const read = document.querySelector('#read')
+const paper = document.querySelector('#paper')
+let readToken = 0
+function closeReading(){
+ ++readToken
+ paper.hidden = true
+ paper.replaceChildren()
+ document.querySelector('#host').inert = !ready
+ toggle.hidden = false
+ read.textContent = 'Text'
+ read.setAttribute('aria-pressed','false')
+ if (ready && !editing) show('View only')
+}
+read.onclick = async () => {
+ if (!paper.hidden) return closeReading()
+ if (editing || !ready || type !== 'docx') return
+ const token = ++readToken
+ document.querySelector('#host').inert = true
+ toggle.hidden = true
+ read.textContent = 'Pages'
+ read.setAttribute('aria-pressed','true')
+ paper.hidden = false
+ paper.textContent = 'Opening text…'
+ show('Text only · No images')
+ try {
+   const response = await fetch('/reading-part',{cache:'no-store'})
+   if (!response.ok) throw Error('No preview')
+   const xml = await response.text()
+   if (token !== readToken) return
+   paper.replaceChildren(readingContent(xml))
+   paper.scrollTop = 0
+   paper.focus()
+ } catch {
+   if (token === readToken) paper.textContent = 'Text preview unavailable. Tap Pages to return to the document.'
+ }
+}
 window.leave=()=>{
+ if(!paper.hidden)return closeReading()
  if(busy){leaving=true;show('Saving…');return}
  if(failed){Office.confirmExit();return}
  if(dirty)save('leave')
@@ -82,6 +120,7 @@ function position(){
     zoom:control?.m_nZoomValue,y:control?.m_dScrollY}
 }
 async function openMode(edit){
+ read.hidden=true
  const token=++session
  ready=false
  const host=document.querySelector('#host')
@@ -112,6 +151,7 @@ async function openMode(edit){
     console.info("Document ready")
     Office.setEditing(edit)
     show(edit?'Editing':'View only')
+    read.hidden=edit||type!=='docx'
     toggle.disabled=false
     button.disabled=!edit
    },500)

@@ -10,6 +10,93 @@ import 'package:quds_office_editor/quds_office_editor.dart';
 import '../test/office_colors_test.dart' show verifyPaint;
 
 void main() {
+  for (final kind in ['lineChart', 'pieChart', 'doughnutChart']) {
+    testWidgets('$kind shows point values without editing the sheet', (
+      tester,
+    ) async {
+      final bytes = File('../results/sheet-preview.xlsx').readAsBytesSync();
+      final book =
+          await tester.runAsync(() => openSample('xlsx', bytes)) as PreviewBook;
+      addTearDown(book.dispose);
+      final source = ZipReader.fromBytes(bytes);
+      final out = ZipWriter();
+      for (final path in source.fileNames) {
+        final raw = source.read(path);
+        out.addFile(
+          path,
+          path == 'xl/charts/chart1.xml'
+              ? utf8.encode(
+                  utf8.decode(raw).replaceAll('c:barChart', 'c:$kind'),
+                )
+              : raw,
+        );
+      }
+      final preview = out.close();
+      await tester.runAsync(() => book.preparePreview(preview));
+      expect(book.charts.single.kind, kind);
+      book.setMode(OfficeInteractionMode.viewing);
+      // Pie series require positive magnitudes. Negative values stay list-only.
+      if (kind != 'lineChart') {
+        book.workbook.sheets.first.cellA1('B5').value = 10;
+      }
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: SheetTabs(book, onMoved: () {})),
+        ),
+      );
+      await tester.tap(find.byTooltip('Chart data'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Show graph'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('North'), findsOneWidget);
+      await tester.tap(find.byTooltip('Next').last);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('South'), findsOneWidget);
+      expect(book.commands.canUndo, isFalse);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  test(
+    'Excel references use the original cells and shift relative rows',
+    () async {
+      final input = ZipReader.fromBytes(
+        File('../results/sheet-preview.xlsx').readAsBytesSync(),
+      );
+      final out = ZipWriter();
+      for (final path in input.fileNames) {
+        final data = input.read(path);
+        if (path == 'xl/worksheets/sheet1.xml') {
+          out.addFile(
+            path,
+            utf8.encode(
+              utf8
+                  .decode(data)
+                  .replaceFirst(
+                    '<conditionalFormatting ',
+                    '<conditionalFormatting sqref="A2:A5">'
+                        '<cfRule type="expression" dxfId="0" priority="1">'
+                        r'<formula>$B2&lt;50</formula></cfRule></conditionalFormatting>'
+                        '<conditionalFormatting ',
+                  ),
+            ),
+          );
+        } else {
+          out.addFile(path, data);
+        }
+      }
+      final original = out.close();
+      final book = await openSample('xlsx', original) as PreviewBook;
+      addTearDown(book.dispose);
+      book.setMode(OfficeInteractionMode.viewing);
+      expect(book.sheet.cellA1('A2').fillRgb, isNot('FECACA'));
+      expect(book.sheet.cellA1('A3').fillRgb, 'FECACA');
+      expect(book.sheet.cellA1('A4').fillRgb, isNot('FECACA'));
+      expect(book.sheet.cellA1('A5').fillRgb, 'FECACA');
+      expect(await saveSample(book), orderedEquals(original));
+    },
+  );
+
   test('Unresolved chart reference uses saved points and refuses unverified changes', () async {
     final original = ZipReader.fromBytes(
       File('../results/sheet-preview.xlsx').readAsBytesSync(),
@@ -82,6 +169,12 @@ void main() {
       expect(find.text('North'), findsOneWidget);
       expect(find.text('85'), findsOneWidget);
       expect(find.text('-10'), findsOneWidget);
+      await tester.tap(find.byTooltip('Show graph'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('North'), findsOneWidget);
+      await tester.tap(find.byTooltip('Next').last);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('South'), findsOneWidget);
       await tester.tap(find.byType(CloseButton));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));

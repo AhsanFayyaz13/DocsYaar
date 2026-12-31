@@ -1,5 +1,36 @@
 part of 'main.dart';
 
+// Image and embedded font decoding can finish after the page grid closes.
+// Ignore late repaint requests once this thumbnail has been disposed.
+class ReaderThumbnail extends PdfPageThumb {
+  const ReaderThumbnail({super.key, required super.list, super.selected});
+
+  @override
+  RenderPdfPageThumb createRenderObject(BuildContext context) =>
+      _ReaderThumbnailRender(list: list, selected: selected, annots: annots);
+}
+
+class _ReaderThumbnailRender extends RenderPdfPageThumb {
+  _ReaderThumbnailRender({
+    required super.list,
+    required super.selected,
+    required super.annots,
+  });
+
+  bool _disposed = false;
+
+  @override
+  void markNeedsPaint() {
+    if (!_disposed) super.markNeedsPaint();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
+
 class PdfReader extends StatefulWidget {
   const PdfReader({
     super.key,
@@ -81,7 +112,7 @@ class _PdfReaderState extends State<PdfReader> {
             child: Column(
               children: [
                 Expanded(
-                  child: PdfPageThumb(
+                  child: ReaderThumbnail(
                     list: c.lists[i],
                     selected: i == c.pageIndex,
                   ),

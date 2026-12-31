@@ -138,7 +138,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Pages'));
       await tester.pumpAndSettle();
-      expect(find.byType(PdfPageThumb), findsNWidgets(3));
+      expect(find.byType(ReaderThumbnail), findsNWidgets(3));
       await capture('pdf-pages');
       await tester.ensureVisible(find.text('3'));
       await tester.pumpAndSettle();

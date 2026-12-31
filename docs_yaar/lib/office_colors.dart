@@ -20,7 +20,7 @@ Future<(Uint8List, int?)> displayCopy(String type, Uint8List input) async {
       final doc = XmlDocument.parse(source);
       int? background;
       if (word) {
-        final (scheme, mapping) = _loadWordTheme(package);
+        final (scheme, mapping, fontScheme) = _loadWordTheme(package);
         final bg = doc.root?.firstChild('background');
         final paper = bg == null
             ? null
@@ -38,11 +38,11 @@ Future<(Uint8List, int?)> displayCopy(String type, Uint8List input) async {
           final rawBand = package.zip.read(part);
           if (rawBand.length > 512 * 1024) continue;
           final band = XmlDocument.parse(utf8.decode(rawBand));
-          if (_wordDisplay(package, band.root!, scheme, mapping)) {
+          if (_wordDisplay(package, band.root!, scheme, mapping, fontScheme)) {
             package.write(part, band);
           }
         }
-        if (_wordDisplay(package, doc.root!, scheme, mapping)) {
+        if (_wordDisplay(package, doc.root!, scheme, mapping, fontScheme)) {
           package.write(path, doc);
         }
       } else if (_sheetColors(package, doc.root!)) {
@@ -222,19 +222,19 @@ bool _alignPictures(XmlElement body) {
   return changed;
 }
 
-(XmlElement?, XmlElement?) _loadWordTheme(_Package package) {
+(XmlElement?, XmlElement?, XmlElement?) _loadWordTheme(_Package package) {
   final files = package.zip.fileNames.toSet();
-  final scheme = files.contains('word/theme/theme1.xml')
-      ? package
-            .read('word/theme/theme1.xml')
-            .root
-            ?.firstChild('themeElements')
-            ?.firstChild('clrScheme')
+  final elements = files.contains('word/theme/theme1.xml')
+      ? package.read('word/theme/theme1.xml').root?.firstChild('themeElements')
       : null;
   final mapping = files.contains('word/settings.xml')
       ? package.read('word/settings.xml').root?.firstChild('clrSchemeMapping')
       : null;
-  return (scheme, mapping);
+  return (
+    elements?.firstChild('clrScheme'),
+    mapping,
+    elements?.firstChild('fontScheme'),
+  );
 }
 
 String? _resolveWordThemeColor(
@@ -276,6 +276,7 @@ bool _wordDisplay(
   XmlElement root,
   XmlElement? scheme,
   XmlElement? mapping,
+  XmlElement? fontScheme,
 ) {
   var changed = false;
   final body = root.firstChild('body');
@@ -343,6 +344,41 @@ bool _wordDisplay(
         }
       }
       id = style.firstChild('basedOn')?.getAttribute('val');
+    }
+    final fonts = element.firstChild('rFonts');
+    if (fonts != null && fontScheme != null) {
+      // Quds reads literal ascii/cs values. Resolve theme references only
+      // in the display package, keeping unknown script choices intact.
+      for (final slot in ['ascii', 'cs']) {
+        final key = slot == 'ascii'
+            ? fonts.getAttribute('asciiTheme') ??
+                  fonts.getAttribute('hAnsiTheme')
+            : fonts.getAttribute('cstheme') ?? fonts.getAttribute('csTheme');
+        final group = switch (key) {
+          'majorAscii' || 'majorHAnsi' || 'majorBidi' => 'majorFont',
+          'minorAscii' || 'minorHAnsi' || 'minorBidi' => 'minorFont',
+          _ => null,
+        };
+        if (group == null) continue;
+        final family = fontScheme
+            .firstChild(group)
+            ?.firstChild(slot == 'ascii' ? 'latin' : 'cs')
+            ?.getAttribute('typeface')
+            ?.trim();
+        if (family == null ||
+            family.isEmpty ||
+            family.length > 128 ||
+            family == fonts.getAttribute(slot)) {
+          continue;
+        }
+        fonts.setAttribute(
+          slot,
+          family,
+          prefix: fonts.prefix,
+          namespaceUri: _wordNs,
+        );
+        changed = true;
+      }
     }
     final color = element.firstChild('color');
     if (color == null) continue;

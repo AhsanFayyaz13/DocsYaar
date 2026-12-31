@@ -16,6 +16,9 @@ class MainActivity : FlutterActivity() {
         "csv" to "text/csv",
         "tsv" to "text/tab-separated-values",
         "txt" to "text/plain",
+        "odt" to "application/vnd.oasis.opendocument.text",
+        "ods" to "application/vnd.oasis.opendocument.spreadsheet",
+        "odp" to "application/vnd.oasis.opendocument.presentation",
         "pdf" to "application/pdf",
         "docx" to "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "xlsx" to "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -264,7 +267,7 @@ class MainActivity : FlutterActivity() {
             OfficeImport.open(java.security.DigestInputStream(it, revision), hint, cacheDir)
         } ?: throw IOException("Cannot read this document.")
         checkMemory(document.bytes.size.toLong())
-        return mapOf("revision" to revision.digest(), "name" to name.ifBlank { "Document.${document.type}" }, "type" to document.type, "source" to uri.toString(), "bytes" to document.bytes)
+        return mapOf("rowNumbers" to document.rowNumbers, "headings" to document.headings, "revision" to revision.digest(), "name" to name.ifBlank { "Document.${document.type}" }, "type" to document.type, "source" to uri.toString(), "bytes" to document.bytes)
     }
 
     private fun picture(uri: Uri): Map<String, Any> {

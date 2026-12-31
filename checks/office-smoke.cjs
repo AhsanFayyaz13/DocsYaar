@@ -7,9 +7,11 @@ try{
 const work=path.resolve(__dirname,'../results/integration')
 fs.mkdirSync(work,{recursive:true})
 process.chdir(work)
+const reading=process.argv.includes('--reading')
+const bundle=reading&&require('../.tools/oo-dev/node_modules/esbuild').buildSync({entryPoints:['../../docs_yaar/office/entry.js'],bundle:true,external:['xlsx'],write:false,platform:'browser',target:'chrome110'}).outputFiles[0].contents
 const stress=process.argv.includes('--stress')
 const inputs=stress?JSON.parse(fs.readFileSync('../step2/files.json','utf8')):[]
-for(const file of stress?[...inputs.map(name=>'../step2/'+name),'../DocsYaar-Reading/Field-reports.docx','../DocsYaar-Reading/Shipment-ledger.xlsx','../DocsYaar-Reading/Depot-review.pptx','../rich.docx']:['../../docs_yaar/assets/sample.docx','../../docs_yaar/assets/marks.xlsx','../../docs_yaar/assets/sample.pptx']){
+for(const file of reading?['../rich.docx']:stress?[...inputs.map(name=>'../step2/'+name),'../DocsYaar-Reading/Field-reports.docx','../DocsYaar-Reading/Shipment-ledger.xlsx','../DocsYaar-Reading/Depot-review.pptx','../rich.docx']:['../../docs_yaar/assets/sample.docx','../../docs_yaar/assets/marks.xlsx','../../docs_yaar/assets/sample.pptx']){
 const ext=file.split('.').pop(), id=path.basename(file)
 const p=await b.newPage({serviceWorkers:'block',viewport:{width:1100,height:800}})
 try{
@@ -19,6 +21,9 @@ p.on('console',m=>{if(m.type()==='error'&&missed++<12)console.log(m.text().slice
 await p.route('**/*',async route=>{
 const u=new URL(route.request().url())
 if(u.origin!=='https://lab.invalid')return route.abort()
+if(reading&&u.pathname==='/app.js')return route.fulfill({body:Buffer.from(bundle),contentType:mime.js})
+if(reading&&u.pathname==='/index.html')return route.fulfill({path:'../../docs_yaar/office/index.html',contentType:mime.html})
+if(reading&&u.pathname==='/reading-part')return route.fulfill({path:'../../docs_yaar/build/import-check/rich.xml',contentType:'text/plain; charset=utf-8'})
 if(u.pathname==='/input.'+ext){
  const data=await p.evaluate(()=>window.output)
  if(data)return route.fulfill({body:Buffer.from(data,'base64'),contentType:'application/octet-stream'})
@@ -45,6 +50,29 @@ if(result){
 }
 }
 if(!viewerFound)throw Error('No read-only SDK with pages or sheets')
+if(reading){
+ await p.click('#read')
+ await p.waitForSelector('#paper article',{timeout:7000})
+ const result=await p.evaluate(()=>{
+   if(document.querySelectorAll('article table tr').length<2)throw Error('Missing table')
+   const paragraphs=[...document.querySelectorAll('#paper p')]
+   const line=paragraphs.find(el=>el.textContent.includes('اردو'))
+   return {count:paragraphs.length,emoji:line?.textContent,rtl:line&&getComputedStyle(line).direction,
+     title:getComputedStyle(paragraphs[0].firstElementChild).color,locked:document.querySelector('#host').inert}
+ })
+ console.log('Text preview',JSON.stringify(result))
+ if(!result.locked||result.rtl!=='rtl'||!result.emoji.includes('👍🏽  🇵🇰  👩‍💻  ❤️')||result.title!=='rgb(4, 120, 107)')throw Error('Text preview mismatch')
+ await p.setViewportSize({width:390,height:760})
+ await p.screenshot({path:'reading-rich.png'})
+ await p.click('#read')
+ await view()
+ await p.click('#read')
+ await p.waitForSelector('#paper article')
+ await p.click('#close')
+ if(await p.evaluate(()=>!document.querySelector('#paper').hidden||Office.illegalWrite||Office.parts.length||window.exited||document.querySelector('#host').inert))throw Error('Text view failed to return safely')
+ console.log('Text view passed')
+ continue
+}
 await p.screenshot({path:'integrated-'+id+'.png'})
 await p.mouse.click(550,420)
 await p.keyboard.type('Should stay read only')

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:crypto/crypto.dart';
 import 'package:material_ui/material_ui.dart';
@@ -22,6 +23,7 @@ part 'file_actions.dart';
 part 'reader.dart';
 part 'toolbar.dart';
 part 'sheet_tools.dart';
+part 'series_graph.dart';
 part 'pdf_reader.dart';
 part 'text_reader.dart';
 part 'language.dart';
