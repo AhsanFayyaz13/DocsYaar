@@ -68,6 +68,25 @@ extension _FileActions on _SampleEditorState {
     final c = controller;
     if (c == null || busy) return;
     final doc = widget.document;
+    if(action=='csv' && c is SheetEditorController){
+      final accepted=await confirm('Export active sheet as CSV',
+        'Save values only. Formulas and styles stay in the workbook. Text starting like a formula gets a protective apostrophe.',
+        'Export CSV','Cancel');
+      if(!mounted||accepted!=true)return;
+      finishInput(c);
+      setBusy(true);
+      try{
+        final bytes=await csvCopy(c.sheet);
+        if(mounted&&await saveCopy('csv',doc?.source,bytes))noticeFile('Copy saved. Original unchanged.');
+      } on FormatException{
+        noticeFile('Check sheet size and formula results before exporting.');
+      } on PlatformException catch(e){
+        noticeFile(e.message??'Copy failed');
+      } finally{
+        if(mounted)setBusy(false);
+      }
+      return;
+    }
     if (action == 'original') {
       if (doc?.revision == null || rebuilt || restored) {
         noticeFile('Use Save a copy for rebuilt or recovered drafts.');

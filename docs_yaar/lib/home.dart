@@ -144,7 +144,7 @@ class _HomeState extends State<_Home> {
     if (path == null) return;
     await Future.wait(
       entries.map((entry) async {
-        if (entry.type == 'pdf') return;
+        if (entry.type == 'pdf' || textFormats.contains(entry.type)) return;
         entry.draft =
             await DraftStore(
               Directory(path),
@@ -238,6 +238,13 @@ class _HomeState extends State<_Home> {
         return persist();
       }
 
+      if (textFormats.contains(entry.type)) {
+        await Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => _TextReader(doc!)),
+        );
+        return;
+      }
       if (officeAvailable && useOffice && entry.type != 'pdf') {
         final path = await _storage.invokeMethod<String>('draftDirectory');
         final classicDraft =
@@ -675,7 +682,7 @@ class _HomeState extends State<_Home> {
                                 '${e.type.toUpperCase()}   ·   ${e.draft ? context.tr("Draft saved") : switch (e.type) {
                                         "docx" => context.tr("Document"),
                                         "xlsx" => context.tr("Spreadsheet"),
-                                        "pdf" => context.tr("Read only"),
+                                        "pdf" || "csv" || "tsv" || "txt" => context.tr("Read only"),
                                         _ => context.tr("Presentation"),
                                       }}',
                                 style: TextStyle(
@@ -769,7 +776,9 @@ class _OpenPanel extends StatelessWidget {
                       ),
                       const SizedBox(height: 5),
                       Text(
-                        context.tr('DOCX, XLSX, PPTX, PDF\nUp to 24 MiB'),
+                        context.tr(
+                          'DOCX, XLSX, PPTX, PDF, CSV, TSV, TXT\nUp to 24 MiB',
+                        ),
                         style: TextStyle(
                           color: const Color(0xffc0e3d8),
                           fontSize: 13,

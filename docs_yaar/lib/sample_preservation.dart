@@ -3,9 +3,13 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show listEquals, setEquals;
+import 'package:flutter/painting.dart' show Color, HSLColor;
 import 'package:quds_office_editor/quds_office_editor.dart';
 
 part 'office_export.dart';
+part 'office_colors.dart';
+part 'sheet_preview.dart';
+part 'chart_data.dart';
 
 // Scoped to the trusted sample harness. Quds flattens paragraphs on import.
 // Compare against its own initial export so an actual edit always wins.
@@ -203,9 +207,48 @@ void _word(XmlDocument doc, XmlDocument base, XmlDocument edited) {
   }
 }
 
+// Quds materializes visible blank cells while painting. Ignore only new
+// coordinate-only placeholders in the generated comparison, never source XML.
+void _ignoreViewportCells(XmlDocument baseline, XmlDocument output) {
+  final rows = baseline.root!.firstChild('sheetData')!.childrenNamed('row');
+  final knownRows = {for (final row in rows) row.getAttribute('r')};
+  final knownCells = {
+    for (final row in rows)
+      for (final cell in row.childrenNamed('c')) cell.getAttribute('r'),
+  };
+  bool placeholder(XmlElement node, Set<String?> known) {
+    final ref = node.getAttribute('r');
+    return ref != null &&
+        !known.contains(ref) &&
+        node.attributes.length == 1 &&
+        node.children.isEmpty;
+  }
+
+  final data = output.root!.firstChild('sheetData')!;
+  for (final row in data.childrenNamed('row')) {
+    row.children.removeWhere(
+      (node) =>
+          node is XmlElement &&
+          node.localName == 'c' &&
+          placeholder(node, knownCells),
+    );
+  }
+  data.children.removeWhere(
+    (node) =>
+        node is XmlElement &&
+        node.localName == 'row' &&
+        placeholder(node, knownRows),
+  );
+}
+
 // Only transfer numeric values and calculated caches. Style indexes refer
 // to the original workbook's styles.xml, never the regenerated style table.
-void _sheet(XmlDocument doc, XmlDocument base, XmlDocument edited) {
+Map<String, (num, num)> _sheet(
+  XmlDocument doc,
+  XmlDocument base,
+  XmlDocument edited,
+) {
+  final numeric = <String, (num, num)>{};
   Map<String, XmlElement> cells(XmlDocument d) => {
     for (final row in d.root!.firstChild('sheetData')!.childrenNamed('row'))
       for (final c in row.childrenNamed('c')) c.getAttribute('r')!: c,
@@ -226,9 +269,16 @@ void _sheet(XmlDocument doc, XmlDocument base, XmlDocument edited) {
         prior.firstChild('v') == null) {
       _unsupported('cell ${entry.key}');
     }
+    final old = num.tryParse(target.firstChild('v')!.text);
+    if (old != null &&
+        old.isFinite &&
+        old == num.tryParse(prior.firstChild('v')!.text)) {
+      numeric[entry.key] = (old, num.parse(next));
+    }
     target.firstChild('v')!.text = next;
     prior.firstChild('v')!.text = next;
   }
+  return numeric;
 }
 
 // Apply only recognized differences to the original package. The normalized
@@ -241,7 +291,13 @@ Uint8List _merge(Uint8List input, Uint8List baseline, Uint8List output) {
   if (!setEquals(initial.fileNames.toSet(), saved.fileNames.toSet())) {
     _unsupported('package parts');
   }
-  for (final path in saved.fileNames) {
+  final sheetEdits = <String, Map<String, (num, num)>>{};
+  bool chart(String path) =>
+      RegExp(r'^xl/charts/chart[0-9]+\.xml$').hasMatch(path);
+  for (final path in [
+    ...saved.fileNames.where((p) => !chart(p)),
+    ...saved.fileNames.where(chart),
+  ]) {
     final before = initial.read(path);
     final after = saved.read(path);
     if (listEquals(before, after)) continue;
@@ -256,7 +312,13 @@ Uint8List _merge(Uint8List input, Uint8List baseline, Uint8List output) {
     if (path == 'word/document.xml') {
       _word(doc, base, edited);
     } else if (RegExp(r'^xl/worksheets/sheet[0-9]+\.xml$').hasMatch(path)) {
-      _sheet(doc, base, edited);
+      _ignoreViewportCells(base, edited);
+      if (base.toXmlString() == edited.toXmlString()) continue;
+      sheetEdits[path] = _sheet(doc, base, edited);
+    } else if (chart(path)) {
+      XmlElement? read(String name) =>
+          XmlDocument.parse(utf8.decode(original.read(name))).root;
+      _syncChart(doc, base, edited, _sheetPaths(read), sheetEdits);
     } else if (RegExp(r'^ppt/slides/slide[0-9]+\.xml$').hasMatch(path)) {
       Map<String, XmlElement> index(XmlDocument d) => {
         for (final shape in _tree(d).childrenNamed('sp')) _key(shape): shape,

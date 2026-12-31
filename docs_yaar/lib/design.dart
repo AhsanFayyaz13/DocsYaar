@@ -1,4 +1,49 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:quds_office_editor/quds_office_editor.dart' show OfficeTheme;
+
+// Keep document paper and automatic text colors independent of the app chrome.
+// Leave fontFamily unset so Quds can choose its script-specific fallback.
+OfficeTheme documentTheme(Brightness brightness) {
+  final dark = brightness == Brightness.dark;
+  return OfficeTheme.light.copyWith(
+    canvasBackground: dark ? const Color(0xff15221f) : const Color(0xffe3ebe8),
+    pageBorder: dark ? const Color(0xff758580) : const Color(0xffacbbb6),
+    headerFill: const Color(0xffe7f2ed),
+    headerText: const Color(0xff153d32),
+    gridLine: const Color(0xffc6d3ce),
+    selectionFill: const Color(0x29126855),
+    selectionStroke: evergreen,
+    focusRing: evergreen,
+  );
+}
+
+// Reuse the bundled faces for common missing families. Do not rewrite font
+// names in the file or replace fonts embedded under PDF-specific names.
+Future<void> registerDocumentFonts() async {
+  const families = {
+    'LiberationSans': ['Aptos', 'Aptos Display', 'Verdana', 'Tahoma'],
+    'LiberationSerif': ['Cambria', 'Garamond'],
+    'LiberationMono': ['Consolas'],
+  };
+  for (final group in families.entries) {
+    final faces = [
+      for (final variant in ['Regular', 'Bold', 'Italic', 'BoldItalic'])
+        rootBundle.load(
+          'packages/quds_office_editor/fonts/${group.key}-$variant.ttf',
+        ),
+    ];
+    for (final name in group.value) {
+      final loader = FontLoader(name);
+      faces.forEach(loader.addFont);
+      await loader.load();
+    }
+  }
+  final nastaliq = rootBundle.load('fonts/NotoNastaliqUrdu.ttf');
+  for (final name in ['Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq']) {
+    await (FontLoader(name)..addFont(nastaliq)).load();
+  }
+}
 
 const evergreen = Color(0xff104e44);
 const amber = Color(0xffffb450);
@@ -36,7 +81,10 @@ class PaperIcon extends StatelessWidget {
     final (color, icon) = switch (type) {
       'pdf' => (const Color(0xffc53a37), Icons.picture_as_pdf_outlined),
       'docx' => (const Color(0xff306cda), Icons.subject_rounded),
-      'xlsx' => (const Color(0xff17805d), Icons.grid_on_rounded),
+      'xlsx' ||
+      'csv' ||
+      'tsv' => (const Color(0xff17805d), Icons.grid_on_rounded),
+      'txt' => (const Color(0xff506480), Icons.notes_rounded),
       _ => (const Color(0xffd45a34), Icons.pie_chart_rounded),
     };
     return Container(

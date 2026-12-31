@@ -77,8 +77,18 @@ public class CheckImport {
     public static void main(String[] args) throws IOException {
         Files.createDirectories(work);
         verifySave();
+        for (String kind : List.of("csv","tsv","txt")) {
+            byte[] input = "نام,Name\r\nنور,Noor".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            if (!Arrays.equals(input,accept(input,kind))) throw new AssertionError(kind);
+            reject(new byte[0],kind);
+        }
+        reject(sample("word/vbaProject.bin",10),"");
+        reject(sample("xl/workbook.xml",10),"");
+        reject(sample("word/header.xml",10),"csv");
         byte[] pdf = "%PDF-1.7\n%%EOF".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
         if (!Arrays.equals(pdf, accept(pdf, "pdf"))) throw new AssertionError("PDF changed");
+        if (!OfficeImport.open(new ByteArrayInputStream(pdf),"",work.toFile()).type.equals("pdf"))
+            throw new AssertionError("PDF detection");
         if (accept(Arrays.copyOf(pdf, 9*1024*1024), "pdf").length != 9*1024*1024)
             throw new AssertionError("File above previous limit rejected");
         reject("not a PDF".getBytes(), "pdf");
@@ -87,6 +97,9 @@ public class CheckImport {
             Path file = Path.of("docs_yaar/assets/sample." + type);
             byte[] input = Files.readAllBytes(file);
             byte[] result = accept(input, type);
+            var detected = OfficeImport.open(new ByteArrayInputStream(input),"",work.toFile());
+            if (!type.equals(detected.type) || !Arrays.equals(result,detected.bytes))
+                throw new AssertionError("Detection failed: " + type);
             Files.write(work.resolve("checked." + type), result);
             if (!Arrays.equals(result, accept(input, type))) throw new AssertionError("Unstable copy");
             try (ZipFile source = new ZipFile(file.toFile());

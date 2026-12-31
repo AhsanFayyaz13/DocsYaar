@@ -13,6 +13,9 @@ import java.util.concurrent.Executors
 class MainActivity : FlutterActivity() {
     private val files = Executors.newSingleThreadExecutor()
     private val types = mapOf(
+        "csv" to "text/csv",
+        "tsv" to "text/tab-separated-values",
+        "txt" to "text/plain",
         "pdf" to "application/pdf",
         "docx" to "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "xlsx" to "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -145,7 +148,7 @@ class MainActivity : FlutterActivity() {
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
                                 Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
                             type = "*/*"
-                            putExtra(Intent.EXTRA_MIME_TYPES, types.values.toTypedArray())
+                            putExtra(Intent.EXTRA_MIME_TYPES, (types.values + listOf("application/csv", "application/octet-stream")).toTypedArray())
                             putExtra(Intent.EXTRA_LOCAL_ONLY, true)
                         }
                         launch(intent, openCode, result)
@@ -167,7 +170,7 @@ class MainActivity : FlutterActivity() {
                                     val bytes = requireNotNull(call.argument<ByteArray>("bytes"))
                                     require(bytes.isNotEmpty() && bytes.size <= OfficeImport.MAX_BYTES)
                                     if (call.method == "saveOriginal") {
-                                        require(ext != "pdf")
+                                        require(ext in listOf("docx", "xlsx", "pptx"))
                                         saveOriginal(uri, requireNotNull(call.argument<ByteArray>("revision")), bytes)
                                         runOnUiThread { result.success(true) }
                                     } else {
@@ -242,19 +245,26 @@ class MainActivity : FlutterActivity() {
     private fun readDocument(uri: Uri): Map<String, Any> {
         val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { if (it.moveToFirst()) it.getString(0) else null }
-            ?: throw IOException("Document name unavailable.")
-        val ext = name.substringAfterLast('.', "").lowercase().ifEmpty {
-            types.entries.firstOrNull { it.value == contentResolver.getType(uri) }?.key.orEmpty()
+            ?.trim().orEmpty()
+        val suffix = name.substringAfterLast('.', "").lowercase()
+        val hint = if (suffix in types) suffix else {
+            val mime = contentResolver.getType(uri)?.substringBefore(';')?.trim()?.lowercase()
+            when (mime) {
+                "application/csv", "text/csv" -> "csv"
+                "text/tab-separated-values" -> "tsv"
+                "text/plain" -> "txt"
+                else -> ""
+            }
         }
         val size = contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
             ?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null }
         checkMemory(size?.takeIf { it > 0 } ?: OfficeImport.MAX_BYTES.toLong())
         val revision = SafeSave.digest()
-        val bytes = contentResolver.openInputStream(uri)?.use {
-            OfficeImport.read(java.security.DigestInputStream(it, revision), ext, cacheDir)
+        val document = contentResolver.openInputStream(uri)?.use {
+            OfficeImport.open(java.security.DigestInputStream(it, revision), hint, cacheDir)
         } ?: throw IOException("Cannot read this document.")
-        checkMemory(bytes.size.toLong())
-        return mapOf("revision" to revision.digest(), "name" to name, "type" to ext, "source" to uri.toString(), "bytes" to bytes)
+        checkMemory(document.bytes.size.toLong())
+        return mapOf("revision" to revision.digest(), "name" to name.ifBlank { "Document.${document.type}" }, "type" to document.type, "source" to uri.toString(), "bytes" to document.bytes)
     }
 
     private fun picture(uri: Uri): Map<String, Any> {

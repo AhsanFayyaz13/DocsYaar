@@ -146,6 +146,32 @@ void main() {
       await tester.pumpAndSettle();
       expect(c.pageIndex, 2);
       expect(jsonDecode(library!)['items'][0]['position']['page'], 2);
+      await tester.tap(find.byTooltip('Go to page'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), '4');
+      await tester.tap(find.text('Go'));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a page from 1–3'), findsOneWidget);
+      expect(c.pageIndex, 2);
+      await tester.enterText(find.byType(TextFormField), '۲');
+      await tester.testTextInput.receiveAction(TextInputAction.go);
+      await tester.pumpAndSettle();
+      expect(c.pageIndex, 1);
+      expect(jsonDecode(library!)['items'][0]['position']['page'], 1);
+      for (final back in [false, true]) {
+        await tester.tap(find.byTooltip('Reading mode'));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Pages'), findsNothing);
+        expect(find.byType(AppBar), findsNothing);
+        if (back) {
+          await tester.binding.handlePopRoute();
+        } else {
+          await tester.tapAt(const Offset(180, 350));
+        }
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Pages'), findsOneWidget);
+        expect(c.pageIndex, 1);
+      }
       await tester.pageBack();
       await tester.pumpAndSettle();
       await tester.tap(find.text('DocsYaar-A1.pdf'));
@@ -155,7 +181,7 @@ void main() {
             .widget<QudsPdfViewer>(find.byType(QudsPdfViewer))
             .controller
             .pageIndex,
-        2,
+        1,
       );
     },
   );

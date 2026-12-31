@@ -23,6 +23,7 @@ class _PdfReaderState extends State<PdfReader> {
   );
   bool failed = false;
   bool searching = false;
+  bool reading = false;
   String query = '';
   double startScale = 1;
   int? lastPage;
@@ -44,6 +45,9 @@ class _PdfReaderState extends State<PdfReader> {
         c.dispose();
         return;
       }
+      c.config = c.config.copyWith(
+        theme: documentTheme(Theme.of(context).brightness),
+      );
       setState(() => pdf = c);
     } catch (_) {
       c.dispose();
@@ -92,6 +96,11 @@ class _PdfReaderState extends State<PdfReader> {
     if (mounted && page != null) c.goToPage(page);
   }
 
+  Future<void> jumpToPage(PdfViewerController c) async {
+    final page = await _pickPage(context, c.pageCount);
+    if (mounted && page != null) c.goToPage(page);
+  }
+
   Widget tools(PdfViewerController c) => ListenableBuilder(
     listenable: c,
     builder: (context, _) {
@@ -135,9 +144,16 @@ class _PdfReaderState extends State<PdfReader> {
                 onPressed: () => c.zoomBy(.8),
                 icon: const Icon(Icons.remove),
               ),
-              TextButton(
-                onPressed: () => thumbnails(c),
-                child: Text('${c.pageIndex + 1} / ${c.pageCount}'),
+              Flexible(
+                child: Tooltip(
+                  message: context.tr('Go to page'),
+                  child: TextButton(
+                    onPressed: () => jumpToPage(c),
+                    child: FittedBox(
+                      child: Text('${c.pageIndex + 1} / ${c.pageCount}'),
+                    ),
+                  ),
+                ),
               ),
               IconButton(
                 tooltip: context.tr('Zoom in'),
@@ -159,117 +175,151 @@ class _PdfReaderState extends State<PdfReader> {
   @override
   Widget build(BuildContext context) {
     final c = pdf;
-    return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 0,
-        title: searching && c != null
-            ? TextField(
-                autofocus: true,
-                decoration: InputDecoration(hintText: context.tr('Search PDF')),
-                onChanged: (text) {
-                  query = text;
-                  c.find(text);
-                },
-                onSubmitted: (_) => FocusScope.of(context).unfocus(),
-              )
-            : Text(
-                widget.document.name,
-                style: const TextStyle(fontSize: 16),
-                overflow: TextOverflow.ellipsis,
-              ),
-        actions: [
-          if (c != null && !searching)
-            PopupMenuButton<String>(
-              tooltip: context.tr('File actions'),
-              itemBuilder: (_) => [
-                PopupMenuItem(value: 'share', child: Text(context.tr('Share'))),
-                PopupMenuItem(value: 'print', child: Text(context.tr('Print'))),
-              ],
-              onSelected: (action) async {
-                try {
-                  await sendFile(action, 'pdf', widget.document.bytes);
-                } on PlatformException catch (e) {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(e.message ?? 'File action failed'),
-                      ),
-                    );
-                  }
-                }
-              },
-            ),
-          if (c != null)
-            IconButton(
-              tooltip: context.tr('Search PDF'),
-              onPressed: () {
-                setState(() => searching = !searching);
-                if (!searching) {
-                  query = '';
-                  c.find('');
-                }
-              },
-              icon: Icon(searching ? Icons.close : Icons.search),
-            ),
-        ],
-      ),
-      body: SafeArea(
-        child: c == null
-            ? Center(
-                child: failed
-                    ? Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Text(
-                          context.tr(
-                            'Cannot open this PDF. It may be damaged or password protected.',
-                          ),
+    return PopScope(
+      canPop: !reading && !searching,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (reading) {
+          setState(() => reading = false);
+        } else if (searching) {
+          toggleSearch(c!);
+        }
+      },
+      child: Scaffold(
+        appBar: reading
+            ? null
+            : AppBar(
+                titleSpacing: 0,
+                title: searching && c != null
+                    ? TextField(
+                        autofocus: true,
+                        decoration: InputDecoration(
+                          hintText: context.tr('Search PDF'),
                         ),
-                      )
-                    : const CircularProgressIndicator(),
-              )
-            : Column(
-                children: [
-                  Expanded(
-                    child: ClipRect(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onScaleStart: (_) => startScale = c.viewport.scale,
-                        onScaleUpdate: (g) {
-                          final v = c.viewport;
-                          c.setScale(
-                            startScale * g.scale,
-                            focal: g.localFocalPoint,
-                            animate: false,
-                          );
-                          v.pan(-g.focalPointDelta);
-                          v.clampTo(
-                            content: PdfPageLayout.contentSize(
-                              c.lists,
-                              v.scale,
-                            ),
-                            view: v.extent,
-                          );
-                          c.viewportChanged();
+                        onChanged: (text) {
+                          query = text;
+                          c.find(text);
                         },
-                        child: IgnorePointer(
-                          child: QudsPdfViewer(
-                            controller: c,
-                            options: options,
-                            onPageChanged: (page, total) {
-                              if (lastPage != page) {
-                                lastPage = page;
-                                widget.onPage(page);
-                              }
-                            },
+                        onSubmitted: (_) => FocusScope.of(context).unfocus(),
+                      )
+                    : Text(
+                        widget.document.name,
+                        style: const TextStyle(fontSize: 16),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                actions: [
+                  if (c != null && !searching)
+                    IconButton(
+                      tooltip: context.tr('Reading mode'),
+                      icon: const Icon(Icons.fullscreen),
+                      onPressed: () => setState(() => reading = true),
+                    ),
+                  if (c != null && !searching)
+                    PopupMenuButton<String>(
+                      tooltip: context.tr('File actions'),
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                          value: 'share',
+                          child: Text(context.tr('Share')),
+                        ),
+                        PopupMenuItem(
+                          value: 'print',
+                          child: Text(context.tr('Print')),
+                        ),
+                      ],
+                      onSelected: (action) async {
+                        try {
+                          await sendFile(action, 'pdf', widget.document.bytes);
+                        } on PlatformException catch (e) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  e.message ?? 'File action failed',
+                                ),
+                              ),
+                            );
+                          }
+                        }
+                      },
+                    ),
+                  if (c != null)
+                    IconButton(
+                      tooltip: context.tr('Search PDF'),
+                      onPressed: () => toggleSearch(c),
+                      icon: Icon(searching ? Icons.close : Icons.search),
+                    ),
+                ],
+              ),
+        body: SafeArea(
+          child: c == null
+              ? Center(
+                  child: failed
+                      ? Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Text(
+                            context.tr(
+                              'Cannot open this PDF. It may be damaged or password protected.',
+                            ),
+                          ),
+                        )
+                      : const CircularProgressIndicator(),
+                )
+              : Column(
+                  children: [
+                    Expanded(
+                      child: ClipRect(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: reading
+                              ? () => setState(() => reading = false)
+                              : null,
+                          onScaleStart: (_) => startScale = c.viewport.scale,
+                          onScaleUpdate: (g) {
+                            final v = c.viewport;
+                            c.setScale(
+                              startScale * g.scale,
+                              focal: g.localFocalPoint,
+                              animate: false,
+                            );
+                            v.pan(-g.focalPointDelta);
+                            v.clampTo(
+                              content: PdfPageLayout.contentSize(
+                                c.lists,
+                                v.scale,
+                              ),
+                              view: v.extent,
+                            );
+                            c.viewportChanged();
+                          },
+                          child: IgnorePointer(
+                            child: QudsPdfViewer(
+                              controller: c,
+                              options: options,
+                              onPageChanged: (page, total) {
+                                if (lastPage != page) {
+                                  lastPage = page;
+                                  widget.onPage(page);
+                                }
+                              },
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  tools(c),
-                ],
-              ),
+                    if (!reading) tools(c),
+                  ],
+                ),
+        ),
       ),
     );
+  }
+
+  void toggleSearch(PdfViewerController c) {
+    setState(() => searching = !searching);
+    if (!searching) {
+      query = '';
+      c.find('');
+    }
   }
 }

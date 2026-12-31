@@ -1,0 +1,149 @@
+import 'dart:typed_data' show Endian;
+import 'dart:convert';
+
+import 'package:docs_yaar/main.dart';
+import 'package:docs_yaar/text_import.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+void main() {
+  test('CSV preserves raw text, escaped quotes, blank fields and multiline records', () {
+    final t = parseText(
+      utf8.encode(
+        '\ufeffa,b,c,d\r\n"نور, Ali","multi\r\n""line""",001,\r\n=1+2,🙂,,4',
+      ),
+      'csv',
+    );
+    expect(t.columns, 4);
+    expect(t.rows[1], ['نور, Ali', 'multi\r\n"line"', '001', '']);
+    expect(t.rows[2], ['=1+2', '🙂', '', '4']);
+    expect(parseText(utf8.encode('sep=;\r\n"a,b";b'), 'csv').rows.single, [
+      'a,b',
+      'b',
+    ]);
+    expect(parseText(utf8.encode('Name;Value\nA;1,25'), 'csv').rows.last, [
+      'A',
+      '1,25',
+    ]);
+    expect(parseText(utf8.encode('A\tB\t'), 'tsv').rows.single, ['A', 'B', '']);
+    expect(parseText(utf8.encode('Line 1\n\nLine 2'), 'txt').rows.length, 3);
+  });
+  test('UTF-16 LE and BE with BOM', () {
+    for (final order in [Endian.little, Endian.big]) {
+      final units = '\ufeffنام,🙂'.codeUnits;
+      final data = ByteData(units.length * 2);
+      for (var i = 0; i < units.length; i++) {
+        data.setUint16(i * 2, units[i], order);
+      }
+      expect(parseText(data.buffer.asUint8List(), 'csv').rows.single, [
+        'نام',
+        '🙂',
+      ]);
+    }
+  });
+  test('bounds, binary input and unterminated quotes', () {
+    for (final s in ['\u0000A', '"abc', ',' * 256, 'a' * 65537]) {
+      expect(() => parseText(utf8.encode(s), 'csv'), throwsFormatException);
+    }
+    expect(parseText(utf8.encode('a,b\n' * 10000), 'csv').rows.length, 10000);
+  });
+  for (final type in textFormats) {
+    testWidgets(
+      '$type opens read-only via Android share even with Office enabled',
+      (tester) async {
+        const channel = MethodChannel('docsyaar/storage');
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        var incoming = true;
+        final calls = <String>[];
+        Map<Object?, Object?>? exported;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          calls.add(call.method);
+          if (call.method == 'saveCopy') {
+            exported = call.arguments as Map<Object?, Object?>?;
+            return true;
+          }
+          if (call.method == 'officeAvailable') return true;
+          if (call.method == 'takeIncoming' && incoming) {
+            incoming = false;
+            return 'content://file';
+          }
+          if (call.method == 'reopen') {
+            return {
+              'type': type,
+              'source': 'content://file',
+              'name': 'sample.$type',
+              'bytes': utf8.encode(
+                type == 'txt'
+                    ? 'نور\n001'
+                    : 'نور${type == 'tsv' ? '\t' : ','}001',
+              ),
+            };
+          }
+          return null;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(360, 740);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        await tester.pumpWidget(const DocsYaarApp());
+        for (
+          int i = 0;
+          i < 60 && find.byType(SelectableText).evaluate().isEmpty;
+          i++
+        ) {
+          await tester.pump(const Duration(milliseconds: 100));
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 30)),
+          );
+        }
+        await tester.pumpAndSettle();
+        expect(find.text('Read only'), findsOneWidget);
+        expect(find.text('001'), findsOneWidget);
+        expect(find.text('نور'), findsOneWidget);
+        expect(find.text('Edit'), findsNothing);
+        expect(calls, isNot(contains('openOffice')));
+        if (type == 'txt') {
+          expect(find.text('Save as Excel'), findsNothing);
+        } else {
+          expect(find.text('Save as Excel'), findsOneWidget);
+        }
+        if (type == 'csv') {
+          await tester.tap(find.text('Save as Excel'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Save a copy'));
+          for (var i = 0; i < 40 && exported == null; i++) {
+            await tester.pump(const Duration(milliseconds: 100));
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 25)),
+            );
+          }
+          await tester.pumpAndSettle();
+          expect(exported?['type'], 'xlsx');
+          expect((exported?['bytes'] as Uint8List?)?.isNotEmpty, isTrue);
+          expect(find.text('Copy saved. Original unchanged.'), findsOneWidget);
+          await tester.tap(find.byTooltip('View as'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Plain text'));
+          for (
+            var i = 0;
+            i < 40 && find.text('نور,001').evaluate().isEmpty;
+            i++
+          ) {
+            await tester.pump(const Duration(milliseconds: 100));
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 25)),
+            );
+          }
+          await tester.pumpAndSettle();
+          expect(find.text('نور,001'), findsOneWidget);
+        }
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.text('sample.$type'), findsOneWidget);
+      },
+    );
+  }
+}

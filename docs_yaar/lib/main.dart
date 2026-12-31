@@ -14,6 +14,8 @@ import 'design.dart';
 import 'document_picker.dart';
 import 'drafts.dart';
 import 'sample_preservation.dart';
+import 'text_import.dart';
+import 'table_exchange.dart';
 
 part 'home.dart';
 part 'file_actions.dart';
@@ -21,6 +23,7 @@ part 'reader.dart';
 part 'toolbar.dart';
 part 'sheet_tools.dart';
 part 'pdf_reader.dart';
+part 'text_reader.dart';
 part 'language.dart';
 
 const appName = 'DocsYaar';
@@ -40,16 +43,25 @@ Future<OfficeController> openSample(String type, [Uint8List? saved]) async {
   }
   final OfficeController c = switch (type) {
     'docx' => WordEditorController(),
-    'xlsx' => SheetEditorController(),
+    'xlsx' => PreviewBook(),
     'pptx' => SlideEditorController(),
     _ => throw ArgumentError(type),
   };
   try {
     switch (c) {
       case WordEditorController():
-        await c.loadBytesAsync(bytes);
-      case SheetEditorController():
-        await c.loadBytesAsync(bytes);
+        final (working, paper) = await displayCopy(type, bytes);
+        await c.loadBytesAsync(working);
+        if (paper != null) {
+          c.config = c.config.copyWith(
+            theme: c.config.theme.copyWith(
+              pageBackground: Color(0xff000000 | paper),
+            ),
+          );
+        }
+      case PreviewBook():
+        await c.loadBytesAsync((await displayCopy(type, bytes)).$1);
+        await c.preparePreview(bytes);
       case SlideEditorController():
         await c.loadBytesAsync(bytes);
     }
@@ -64,6 +76,7 @@ Future<OfficeController> openSample(String type, [Uint8List? saved]) async {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await OfficeHostFonts.ensureRegistered();
+  await registerDocumentFonts();
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks([
       'Noto Nastaliq Urdu',
@@ -269,7 +282,8 @@ class _SampleEditorState extends State<SampleEditor>
       old?.commands.removeListener(changed);
       next.config = next.config.copyWith(
         showFormulaBar: false,
-        theme: next.config.theme.copyWith(fontFamily: 'Liberation Sans'),
+        theme: documentTheme(Theme.of(context).brightness)
+            .copyWith(pageBackground: next.config.theme.pageBackground),
       );
       next.setMode(
         editing ? OfficeInteractionMode.editing : OfficeInteractionMode.viewing,
@@ -447,6 +461,8 @@ class _SampleEditorState extends State<SampleEditor>
                   child: Text(context.tr('Save draft & reopen')),
                 ),
               PopupMenuItem(value: 'share', child: Text(context.tr('Share'))),
+              if(controller is SheetEditorController)
+                PopupMenuItem(value:'csv',child:Text(context.tr('Export active sheet as CSV'))),
               PopupMenuItem(
                 value: 'pdf',
                 child: Text(context.tr('Export PDF')),

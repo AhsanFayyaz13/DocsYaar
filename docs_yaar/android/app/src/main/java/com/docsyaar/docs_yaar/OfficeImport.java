@@ -15,25 +15,48 @@ public final class OfficeImport {
         if (!ok) throw new IOException(reason);
     }
 
+    public static final class Document {
+        public final String type;
+        public final byte[] bytes;
+        Document(String type, byte[] bytes) { this.type = type; this.bytes = bytes; }
+    }
+
     public static byte[] read(InputStream input, String type, File cache) throws IOException {
-        if ("pdf".equals(type)) {
+        return open(input, type, cache).bytes;
+    }
+
+    public static Document open(InputStream source, String type, File cache) throws IOException {
+        BufferedInputStream input = new BufferedInputStream(source);
+        input.mark(8);
+        boolean pdfHeader = input.read() == '%' && input.read() == 'P' && input.read() == 'D'
+                && input.read() == 'F' && input.read() == '-';
+        input.reset();
+        boolean zipHeader = input.read() == 'P' && input.read() == 'K'
+                && input.read() == 3 && input.read() == 4;
+        input.reset();
+        if (type.isEmpty() && pdfHeader) type = "pdf";
+        if ("pdf".equals(type) || Arrays.asList("csv","tsv","txt").contains(type)) {
+            check(!zipHeader && pdfHeader == type.equals("pdf"), "File contents do not match the document type.");
             ByteArrayOutputStream data = new ByteArrayOutputStream();
             byte[] chunk = new byte[16384];
             for (int count; (count = input.read(chunk)) != -1;) {
-                check(count <= MAX_BYTES - data.size(), "PDF exceeds the 24 MiB test limit.");
+                check(count <= MAX_BYTES - data.size(), "File exceeds 24 MiB.");
                 data.write(chunk, 0, count);
             }
-            byte[] pdf = data.toByteArray();
-            check(pdf.length >= 8 && pdf[0] == '%' && pdf[1] == 'P' && pdf[2] == 'D'
-                && pdf[3] == 'F' && pdf[4] == '-', "Invalid PDF header.");
-            return pdf;
+            check(data.size() > 0, "Empty file.");
+            check(!pdfHeader || data.size() >= 8, "Invalid PDF header.");
+            return new Document(type, data.toByteArray());
         }
         String main;
         switch (type) {
             case "docx": main = "word/document.xml"; break;
             case "xlsx": main = "xl/workbook.xml"; break;
             case "pptx": main = "ppt/presentation.xml"; break;
-            default: throw new IOException("Choose a DOCX, XLSX, PPTX or PDF file.");
+            case "":
+                check(zipHeader, "Choose DOCX, XLSX, PPTX, PDF, CSV, TSV or TXT.");
+                main = null;
+                break;
+            default: throw new IOException("Unsupported file type.");
         }
         File temp = File.createTempFile("office-", ".zip", cache);
         byte[] buffer = new byte[16384];
@@ -50,6 +73,18 @@ public final class OfficeImport {
             try (ZipFile zip = new ZipFile(temp);
                  ZipOutputStream out = new ZipOutputStream(data)) {
                 check(zip.size() <= 2048, "Too many archive entries.");
+                if (main == null) {
+                    String[] parts = {"word/document.xml", "xl/workbook.xml", "ppt/presentation.xml"};
+                    String[] formats = {"docx", "xlsx", "pptx"};
+                    for (int i = 0; i < parts.length; i++) {
+                        if (zip.getEntry(parts[i]) != null) {
+                            check(main == null, "Ambiguous Office file.");
+                            main = parts[i];
+                            type = formats[i];
+                        }
+                    }
+                    check(main != null, "Not a supported Office file.");
+                }
                 check(zip.getEntry(main) != null && zip.getEntry("[Content_Types].xml") != null
                     && zip.getEntry("_rels/.rels") != null, "File contents do not match the document type.");
                 Set<String> names = new HashSet<>();
@@ -88,7 +123,7 @@ public final class OfficeImport {
                 }
             }
             check(data.size() <= MAX_BYTES, "Working copy exceeds the 24 MiB test limit.");
-            return data.toByteArray();
+            return new Document(type, data.toByteArray());
         } finally {
             if (!temp.delete()) temp.deleteOnExit();
         }

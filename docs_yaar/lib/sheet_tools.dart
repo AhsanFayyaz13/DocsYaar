@@ -22,6 +22,20 @@ class SheetTabs extends StatelessWidget {
         height: 44,
         child: Row(
           children: [
+            if (book case PreviewBook preview
+                when preview.charts.isNotEmpty &&
+                    preview.mode == OfficeInteractionMode.viewing)
+              IconButton(
+                tooltip: context.tr('Chart data'),
+                onPressed: () => showModalBottomSheet<void>(
+                  context: context,
+                  showDragHandle: true,
+                  useSafeArea: true,
+                  isScrollControlled: true,
+                  builder: (_) => _ChartPanel(preview),
+                ),
+                icon: const Icon(Icons.bar_chart_rounded),
+              ),
             if (sheets.length > 1)
               IconButton(
                 tooltip: context.tr('Previous'),
@@ -57,6 +71,171 @@ class SheetTabs extends StatelessWidget {
       );
     },
   );
+}
+
+class _ChartPanel extends StatefulWidget {
+  const _ChartPanel(this.book);
+  final PreviewBook book;
+  @override
+  State<_ChartPanel> createState() => _ChartPanelState();
+}
+
+class _ChartPanelState extends State<_ChartPanel> {
+  int current = 0;
+  @override
+  Widget build(BuildContext context) {
+    final charts = widget.book.charts;
+    final series = charts[current];
+    final data = series.points(widget.book.workbook);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final min = data.bars.fold<num>(0, (m, p) => p.$2 < m ? p.$2 : m);
+    final max = data.bars.fold<num>(0, (m, p) => p.$2 > m ? p.$2 : m);
+    final extent = max.abs() > min.abs() ? max.abs() : min.abs();
+    final scale = extent == 0 ? 1 : extent;
+    final span = (max / scale - min / scale).clamp(1.0, 2.0);
+    final zero = -min / scale / span;
+    return SafeArea(
+      child: FractionallySizedBox(
+        heightFactor: .75,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                children: [
+                  if (charts.length > 1)
+                    IconButton(
+                      tooltip: context.tr('Previous'),
+                      onPressed: current == 0
+                          ? null
+                          : () => setState(() => current--),
+                      icon: const Icon(Icons.chevron_left),
+                    ),
+                  Expanded(
+                    child: Column(
+                      children: [
+                        Text(
+                          series.title.isEmpty
+                              ? context.tr('Chart data')
+                              : series.title,
+                          style: theme.textTheme.titleLarge,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                        ),
+                        if (series.name.isNotEmpty)
+                          Text(
+                            series.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        Text(
+                          '${context.tr(data.cached ? 'Saved values' : 'Workbook values')}  ·  ${current + 1} / ${charts.length}',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (charts.length > 1)
+                    IconButton(
+                      tooltip: context.tr('Next'),
+                      onPressed: current + 1 >= charts.length
+                          ? null
+                          : () => setState(() => current++),
+                      icon: const Icon(Icons.chevron_right),
+                    ),
+                  const CloseButton(),
+                ],
+              ),
+            ),
+            const Divider(),
+            Expanded(
+              child: data.bars.isEmpty
+                  ? Center(child: Text(context.tr('No chart values available')))
+                  : ListView.builder(
+                      key: ValueKey(current),
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      itemCount: data.bars.length,
+                      itemBuilder: (_, i) {
+                        final (label, value) = data.bars[i];
+                        final delta = value / scale / span;
+                        final color = value < 0 ? colors.error : colors.primary;
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: Column(
+                            children: [
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      label,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: SelectableText(
+                                      value.toString().replaceFirst(
+                                        RegExp(r'\.0$'),
+                                        '',
+                                      ),
+                                      style: TextStyle(
+                                        color: color,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              LayoutBuilder(
+                                builder: (_, box) => SizedBox(
+                                  height: 14,
+                                  child: Stack(
+                                    children: [
+                                      Positioned.fill(
+                                        child: ColoredBox(
+                                          color: colors.surfaceContainerHighest,
+                                        ),
+                                      ),
+                                      Positioned(
+                                        left:
+                                            box.maxWidth *
+                                            (delta < 0 ? zero + delta : zero),
+                                        width: box.maxWidth * delta.abs(),
+                                        top: 2,
+                                        bottom: 2,
+                                        child: ColoredBox(color: color),
+                                      ),
+                                      if (min < 0 && max > 0)
+                                        Positioned(
+                                          left: box.maxWidth * zero,
+                                          top: 0,
+                                          bottom: 0,
+                                          width: 1,
+                                          child: ColoredBox(
+                                            color: colors.outline,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _SheetTab extends StatefulWidget {

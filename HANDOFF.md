@@ -4,7 +4,7 @@
 - task_status: partial
 - handoff: ready
 - writer: none
-- updated_at: 2026-12-31T00:31:05+05:00
+- updated_at: 2026-12-31T17:46:19+05:00
 
 ## Project
 Identity: DocsYaar — personal, offline, free Android office suite (`.docx`, `.xlsx`, `.pptx` edit; PDF view; CSV exchange) built in Flutter/Dart with `quds_office_engine: 1.5.1` and `quds_office_editor: 1.6.1`.
@@ -17,51 +17,53 @@ Map:
 - D-drive Flutter wrapper (Windows, 8 GB RAM): `.\flutter-d.ps1` run from workspace root.
 
 ## Task
-Goal and authorized scope: Continued from Codex's Step 2A/2B work, made one targeted View-header cleanup in `docs_yaar/office/entry.js`, rebuilt/verified `app.js`, and saved this handoff for the next agent. Owner asked to pause here after updating handoff.
-Acceptance criteria: Active project priorities are defined in `03-PROJECT-PLAN.md` — specifically [Step 2A](03-PROJECT-PLAN.md#step-2a-open-every-file-in-view-mode) (open every file in View mode) and [Step 2B](03-PROJECT-PLAN.md#step-2b-verify-rich-document-rendering) (verify rich document rendering), followed by mobile toolbar/navigation improvements and the numbered release milestones.
+Owner cannot connect phone now. Prioritize offline file opening, colors and styled text across formats over toolbar and APK work. End every message with next and remaining work. No approval assumed for AGPL viewer packaging.
 
 ## State
 Verified:
-- Git repository present at workspace root. `HEAD` is `21d63f9` ("Add document templates, backed-up saves, sharing, printing and PDF export"). Prior commits: `ae1b891`, `db7af24`.
-- Existing uncommitted changes preserved as-is, plus one targeted edit to `docs_yaar/office/entry.js`:
-  - Modified: `.gitignore`, `checks/CheckImport.java`, `docs_yaar/android/app/build.gradle.kts`, `docs_yaar/android/app/src/main/AndroidManifest.xml`, `docs_yaar/android/app/src/main/kotlin/com/docsyaar/docs_yaar/MainActivity.kt`, `docs_yaar/lib/home.dart`, `docs_yaar/lib/language.dart`, `docs_yaar/lib/main.dart`, `docs_yaar/pubspec.yaml`, `docs_yaar/test/home_test.dart`, `docs_yaar/tool/recent_test.dart`.
-  - Untracked: `HANDOFF.md`, `checks/office-smoke.cjs`, `checks/prepare-office.cjs`, `checks/stress-office.py`, `docs_yaar/android/app/src/main/java/com/docsyaar/docs_yaar/ExportRepair.java`, `docs_yaar/android/app/src/main/java/com/docsyaar/docs_yaar/OfficeActivity.java`, `docs_yaar/office/`.
-- `docs_yaar/pubspec.yaml` is at version `0.2.2+4` (uncommitted); `03-PROJECT-PLAN.md` still refers to local Android build `0.2.1` in its 30 Dec 2026 status note.
+- Verified batch based on 5970357 covers 30 paths including this checkpoint. Root AGENTS.md is local.
+- `docs_yaar/pubspec.yaml` is at version `0.2.2+4` (committed); `03-PROJECT-PLAN.md` still refers to local Android build `0.2.1` in its 30 Dec 2026 status note.
 - Latest built APK: `docs_yaar/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk` (325.7 MB / 341,476,421 bytes, built 30 Dec 2026 10:49 PM — **does NOT yet include** the 31 Dec `entry.js` View-header tweak). Vendor asset breakdown in `.tools/office-assets/office/vendor/`: `fonts` 326.4 MB, `sdkjs` 258.1 MB, `web-apps` 81.5 MB.
 - `docs_yaar/office/entry.js` updated to pass `Office.filename()` instead of hardcoded `'Copy.'+type` and set `customization: { compactHeader: true, toolbarHideFileName: true, help: false, feedback: false, about: false, logo: { visible: false } }` in View mode. Rebuilt `.tools/office-assets/office/app.js` with `node checks/prepare-office.cjs`.
 - Verified `results/integration/` screenshots visually for `input-1.pptx`, `input-2.docx`, `input-3.docx`, `input-4.xlsx`, `rich.docx`, plus updated `sample.docx`, `marks.xlsx`, `sample.pptx`.
 - No Android device attached (`adb devices` returned empty list).
 
 Unfinished / unknown:
+- Classic Excel View supports common numeric and text rules, not arbitrary formula rules, data bars or icon sets. Chart data panel uses bars, not original chart geometry. Up to 64 series/1000 points each. Only verified single-series numeric cache edits supported. Conditional preview limited to 256 rules/sheet and 4 MiB XML parts.
+- Classic-only style fixes cover common body runs, leading and trailing page breaks (display copy only), `w:background` direct RGB and `themeColor`+`themeTint`/`themeShade`, header/footer theme runs, Excel font/solid fill tints. `quds_office_engine-1.5.1` reads `wrapSquare` and `wrapTight` in word_drawing_io.dart, but layout fidelity is unverified (do not silently swap engines); `office_colors.dart` handles `wrapNone` and `margin`/`page` alignment. Headers on owner files (`picture.docx` has 0 hf parts) and complex PDFs still need comparison. Normalization skips XML parts above 4 MiB.
+- CSV/TSV/TXT preview (UTF-8 or BOM UTF-16, up to 100k rows, 256 columns, 250k fields, 65536 units/field). CSV/TSV → XLSX (`Save as Excel`, all values kept as text) and XLSX → CSV (`Export active sheet as CSV`, cached values + formula-injection apostrophe) are implemented and unit/widget-tested on desktop; on-device Android SAF saving still pending. Legacy DOC/XLS/PPT, OpenDocument and protected inputs unsupported. Font aliases approximate only in Flutter, no web viewer change. Mock Android shares only.
 - `missing vendor/sdkjs/slide/themes//themes.js` (404 × 3 per PPTX open) confirmed absent in `.tools/zen/public/vendor/sdkjs/slide/themes/`; slides still render embedded `ppt/theme/theme1.xml`.
 - In View mode screenshots, `toolbarHideFileName: true` removed the duplicate `Copy.*` title, but the `New Interface theme` tooltip popup and `ONLYOFFICE` logo are still rendered by this web-apps build.
 - `rich.docx` emoji fallback issue remains (monochrome glyphs, box for skin-tone modifier, split `P K`, split technologist emoji).
 - APK size is 325.7 MB compressed (over the plan's ~237 MB comparison point); font pruning has not been attempted.
 - Physical Android verification for Step 2A (all routes, scroll/zoom restore, hashes/draft timestamps) and Step 2B remains open (no phone connected).
 - Release APK has not been rebuilt after the `entry.js` tweak.
-- `.\flutter-d.ps1 analyze` hung with empty output inside the sandbox (~4.5 min) and was cancelled; needs to be run outside the sandbox or checked directly by the owner.
 - No `CLAUDE.md` was created because `office-suite-setup/AGENTS.md` exists and generated files must stay outside `office-suite-setup/`.
 
 Decisions:
+- Asked whether to commit and push this verified batch to origin/main. Owner replied 'Haan, commit aur push karo' on 2026-12-31.
 - Stack, offline/privacy constraints, D-drive toolchain, and `org.gradle.jvmargs=-Xmx2G` are owned by `office-suite-setup/AGENTS.md`. Do not modify `office-suite-setup/`.
 - Do not initialize a parallel task board or journal; use `03-PROJECT-PLAN.md` for requirements/milestones and `HANDOFF.md` for current state.
 
 Writers / operations:
-- None running (verified no background tasks active and `git status` snapshot taken at 2026-12-31T00:31:05+05:00). Check for active sessions or editors before modifying the dirty/untracked files listed above.
+- None running. Antigravity finished verifying and fixing lints on Codex's CSV exchange changes (`table_exchange.dart`, `office_colors.dart`, `text_import_test.dart`).
 
 ## Evidence
-- `node checks/office-smoke.cjs` (run twice outside sandbox, 2026-12-31): **PASSED** both before and after `entry.js` View-header edit (`sample.docx` 4.7s, `marks.xlsx` 6.7s, `sample.pptx` 6.7s; read-only flags verified, draft/second draft/save/return-to-view OK). Known warning: `missing vendor/sdkjs/slide/themes//themes.js` (404 × 3 per PPTX).
-- `node checks/prepare-office.cjs`: **PASSED** (rebuilt `.tools/office-assets/office/app.js`).
-- `.\flutter-d.ps1 analyze`: **cancelled** (hung ~4.5 min with empty output inside sandbox).
-- Prior Codex logs on disk (not re-run in this session): `results/step2-test.log` (35/35 Flutter tests passed), `results/step2-repeat.log` (stress run verified 5 original hashes), `results/original-build.log` (arm64-v8a release APK 325.7 MB).
-- `adb devices`: empty (no phone connected).
+- `flutter analyze --no-pub` (2026-12-31, outside sandbox): **No issues found** (9.2s).
+- Full Flutter regression suite `test/ tool/word_picture_test.dart tool/sheet_preview_test.dart tool/reading_test.dart --concurrency=1` (2026-12-31, outside sandbox): **53/53 passed** (2m21s; `Field-reports.docx` reports `Word pages 30`). `git diff --check` clean.
+- Inspected `.tools/office-assets/office/vendor/fonts/` (267 numbered files, 326 MB, no `AllFonts.js` in that dir) and `vendor/sdkjs/slide/themes/src/` (15 MB, `themes.js` absent upstream).
+- `results/sheet-suite.log` / `sheet-final*.log` (Codex): **16 passed** (`sheet_preview_test.dart` 2/2, analyze clean; only B3, B6 and linked chart point changed). Input: `PYTHONPATH=.tools/fixtures python -B checks/create_sheet_preview.py`.
+- `results/display-final.log` / `display-analyze.log` (Codex): **5/5 passed** (`office_colors_test.dart`, `reading_test.dart`, 30-page edits/reopen). Prior `color-before.log` failure (`FFFF00` vs `95B3D7`) and phantom cell strict-save refusal fixed (`color-save.log`, `pages-breaks.log`).
+- `results/core-import.log`, `core-text-test.log`, `pdf-nav-test.log` (Codex): JVM `CheckImport` passed; 12/12 text/home/picker tests passed; `pdf_test.dart` passed (3-page, Urdu digit jump, reading mode).
+- `node checks/office-smoke.cjs` (2026-12-31, twice): **passed** before/after `entry.js` edit (`sample.docx` 4.7s, `marks.xlsx` 6.7s, `sample.pptx` 6.7s). Known warning: `themes.js` 404 × 3 per PPTX. `prepare-office.cjs` passed.
+- Prior logs (not re-run): `step2-test.log` (35/35), `step2-repeat.log` (5 hashes verified), `original-build.log` (arm64-v8a release APK 325.7 MB). `adb devices`: empty.
 
 ## Next
-Run `.\flutter-d.ps1 analyze` (or rebuild `arm64-v8a` APK if desired) outside the sandbox, connect the Android phone for Step 2A/2B on-device verification, and decide whether to trim unused fonts/themes from `.tools/office-assets/office/vendor/` (currently 326.4 MB fonts, 258.1 MB sdkjs) to bring the 325.7 MB APK closer to the ~237 MB target.
+Check git status and origin/main for the verified batch before resuming. Once published, await owner request for APK rebuild and viewer packaging approval. Verify Step 2A/2B and CSV saving when phone available.
 
 ## Recent outcomes
-- 2026-12-31: Resumed from Codex handoff. Verified `office-smoke.cjs` on latest `app.js`, updated `docs_yaar/office/entry.js` (real filename + `toolbarHideFileName: true` + View customization), rebuilt `app.js`, re-verified `office-smoke.cjs` and screenshots, and updated `HANDOFF.md`. `flutter analyze` hung in sandbox and was cancelled.
-- 2026-12-31: Continuity initialized (`HANDOFF.md` created; routing block appended to root `AGENTS.md`) by Antigravity. No project code or tests changed.
-- 2026-12-30 (from Git): `21d63f9` — Add document templates, backed-up saves, sharing, printing and PDF export.
-- 2026-12-30 (from Git): `ae1b891` — Add PDF and Android intent support, mobile editing tools and Office export repairs.
-- 2026-12-30 (from Git): `db7af24` — Add DocsYaar Android app, Office readers, draft recovery and tests.
+- 2026-12-31: Codex checked 30 paths, empty index and remote main at 5970357 before publication.
+- 2026-12-31: Antigravity recorded 53/53 passing and clean analysis after CSV exchange and Word fixes.
+- 2026-12-31: Word theme backgrounds and trailing page breaks corrected on display copies.
+- 2026-12-31: Added worksheet rule previews, chart data panel, guarded edits and CSV exchange.
+- 2026-12-31: Improved import detection, text reading, theme colors, styles, pagination and page navigation.
