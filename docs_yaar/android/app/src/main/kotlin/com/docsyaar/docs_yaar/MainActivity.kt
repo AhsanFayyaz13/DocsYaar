@@ -19,6 +19,9 @@ class MainActivity : FlutterActivity() {
         "odt" to "application/vnd.oasis.opendocument.text",
         "ods" to "application/vnd.oasis.opendocument.spreadsheet",
         "odp" to "application/vnd.oasis.opendocument.presentation",
+        "doc" to "application/msword",
+        "xls" to "application/vnd.ms-excel",
+        "ppt" to "application/vnd.ms-powerpoint",
         "pdf" to "application/pdf",
         "docx" to "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "xlsx" to "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -110,7 +113,7 @@ class MainActivity : FlutterActivity() {
                         val ext = call.argument<String>("type")
                         val key = call.argument<String>("key")
                         val bytes = call.argument<ByteArray>("bytes")
-                        if (ext !in listOf("docx", "xlsx", "pptx") || key == null ||
+                        if (ext !in listOf("docx", "xlsx", "pptx", "doc", "xls", "ppt") || key == null ||
                             !key.matches(Regex("sample|[0-9a-f]{64}")) || bytes == null ||
                             bytes.isEmpty() || bytes.size > OfficeImport.MAX_BYTES) {
                             result.error("invalid", "Invalid Office document", null)

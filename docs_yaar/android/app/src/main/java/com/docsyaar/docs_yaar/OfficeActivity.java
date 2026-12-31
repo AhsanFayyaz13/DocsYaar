@@ -13,8 +13,8 @@ import java.util.concurrent.*;
 @SuppressWarnings("deprecation")
 public class OfficeActivity extends Activity {
   static final String HOST="lab.invalid";
-  static final String[] EXT={"docx","xlsx","pptx"};
-  static final String[] MIME={"application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","application/vnd.openxmlformats-officedocument.presentationml.presentation"};
+  static final String[] EXT={"docx","xlsx","pptx","doc","xls","ppt"};
+  static final String[] MIME={"application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","application/vnd.openxmlformats-officedocument.presentationml.presentation","application/msword","application/vnd.ms-excel","application/vnd.ms-powerpoint"};
   final ExecutorService io=Executors.newSingleThreadExecutor();
   volatile byte[] input,copy;
   volatile int index;
@@ -53,6 +53,7 @@ public class OfficeActivity extends Activity {
     wait.setGravity(17);
     setContentView(wait);
     if(choosing)return;
+    if(OfficeImport.legacy(EXT[index])){load(false);return;}
     if(draft.getBaseFile().exists()||new File(draft.getBaseFile()+".bak").exists()){
       new AlertDialog.Builder(this).setTitle("Preview draft?").setMessage(title)
         .setPositiveButton("Preview draft",(d,i)->load(true))
@@ -162,10 +163,10 @@ public class OfficeActivity extends Activity {
   public class Transfer {
     private boolean editing;
     @JavascriptInterface public boolean hasOriginal(){
-      return original!=null && "content".equals(original.getScheme()) && revision!=null && revision.length==32;
+      return !OfficeImport.legacy(EXT[index]) && original!=null && "content".equals(original.getScheme()) && revision!=null && revision.length==32;
     }
     @JavascriptInterface public String filename(){return title;}
-    @JavascriptInterface public synchronized void setEditing(boolean enabled){editing=enabled;}
+    @JavascriptInterface public synchronized void setEditing(boolean enabled){editing=enabled && !OfficeImport.legacy(EXT[index]);}
     ByteArrayOutputStream buffer=new ByteArrayOutputStream();
     @JavascriptInterface public synchronized boolean chunk(int offset,String data){
       if(offset==0)buffer.reset();

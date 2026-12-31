@@ -9,6 +9,9 @@ android {
     val officeAssets = rootProject.file("../../.tools/office-assets")
     if (officeAssets.resolve("office/app.js").isFile) {
         sourceSets.getByName("main").assets.srcDir(officeAssets)
+        // This viewer already requires WebAssembly for offline conversion.
+        // Exclude Internet Explorer fallbacks, retaining all fonts and wasm.
+        androidResources.ignoreAssetsPatterns.add("*_ie.js")
     }
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion

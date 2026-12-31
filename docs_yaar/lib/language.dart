@@ -7,6 +7,8 @@ extension AppLanguage on BuildContext {
 
 const _urdu = {
   'Offline Office editor': 'آف لائن آفس ایڈیٹر',
+  'Enable Offline Office editor in Settings to preview this file.': 'یہ فائل دیکھنے کے لیے سیٹنگز میں آف لائن آفس ایڈیٹر فعال کریں۔',
+  'This preview needs the offline Office viewer.': 'اس فائل کے لیے آف لائن آفس ویور درکار ہے۔',
   'Opening classic editor': 'کلاسک ایڈیٹر کھل رہا ہے',
   'Save originals, copies and local drafts. Turn off for classic tools.': 'اصل فائل، کاپی اور مقامی ڈرافٹ محفوظ کریں۔ کلاسک ٹولز کے لیے بند کریں۔',
   'No changes to save.': 'محفوظ کرنے کے لیے کوئی تبدیلی نہیں۔',
@@ -160,8 +162,8 @@ const _urdu = {
   'Recently opened': 'حال ہی میں کھولی گئی فائلیں',
   'Open a file': 'فائل کھولیں',
   'Browse': 'فائل چنیں',
-  'DOCX, XLSX, PPTX, PDF, CSV, TSV, TXT, ODT, ODS, ODP\nUp to 24 MiB':
-      'DOCX, XLSX, PPTX, PDF, CSV, TSV, TXT, ODT, ODS, ODP\nزیادہ سے زیادہ ۲۴ ایم بی',
+  'DOCX, XLSX, PPTX, PDF, CSV, TSV, TXT, ODT, ODS, ODP, DOC, XLS, PPT\nUp to 24 MiB':
+      'DOCX, XLSX, PPTX, PDF, CSV, TSV, TXT, ODT, ODS, ODP, DOC, XLS, PPT\nزیادہ سے زیادہ ۲۴ ایم بی',
   'Preview limit reached. Try a smaller file.': 'پیش نظارہ کے لیے چھوٹی فائل منتخب کریں۔',
   'Check the separators and quotes, or save as UTF-8.': 'کالم اور کوٹیشن چیک کریں یا فائل UTF-8 میں محفوظ کریں۔',
   'Text size': 'تحریر کا سائز',

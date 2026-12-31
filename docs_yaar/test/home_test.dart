@@ -33,6 +33,57 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  for (final ext in ['doc', 'xls', 'ppt']) {
+    testWidgets(
+      'Legacy $ext opens from share and recent files without a draft',
+      (tester) async {
+        var pending = true;
+        var opens = 0;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          switch (call.method) {
+            case 'officeAvailable':
+              return true;
+            case 'takeIncoming':
+              if (!pending) return null;
+              pending = false;
+              return 'content://fixture';
+            case 'reopen':
+              return {
+                'source': 'content://fixture',
+                'name': 'legacy.$ext',
+                'type': ext,
+                'bytes': Uint8List.fromList([208, 207]),
+              };
+            case 'openOffice':
+              final args = call.arguments as Map;
+              expect(args['type'], ext);
+              expect(args['source'], isNull);
+              expect(args['revision'], isNull);
+              opens++;
+              return true;
+            case 'updateLibrary':
+              library = call.arguments as String;
+          }
+          return null;
+        });
+        await tester.pumpWidget(const DocsYaarApp());
+        for (final target in [1, 2]) {
+          if (target == 2) await tester.tap(find.text('legacy.$ext'));
+          for (var i = 0; i < 50 && opens < target; i++) {
+            await tester.pump(const Duration(milliseconds: 100));
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 25)),
+            );
+          }
+          await tester.pumpAndSettle();
+          expect(opens, target);
+          expect(find.textContaining('Read only'), findsWidgets);
+          expect(find.text('Edit'), findsNothing);
+        }
+      },
+    );
+  }
+
   testWidgets(
     'Office button opens the validated revision and remembers the editor preference',
     (tester) async {

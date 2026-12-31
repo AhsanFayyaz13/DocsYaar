@@ -144,7 +144,11 @@ class _HomeState extends State<_Home> {
     if (path == null) return;
     await Future.wait(
       entries.map((entry) async {
-        if (entry.type == 'pdf' || textFormats.contains(entry.type)) return;
+        if (entry.type == 'pdf' ||
+            textFormats.contains(entry.type) ||
+            legacyFormats.contains(entry.type)) {
+          return;
+        }
         entry.draft =
             await DraftStore(
               Directory(path),
@@ -245,9 +249,16 @@ class _HomeState extends State<_Home> {
         );
         return;
       }
+      final legacy = legacyFormats.contains(entry.type);
+      if (legacy && (!officeAvailable || !useOffice)) {
+        notice(context.tr(officeAvailable
+            ? 'Enable Offline Office editor in Settings to preview this file.'
+            : 'This preview needs the offline Office viewer.'));
+        return;
+      }
       if (officeAvailable && useOffice && entry.type != 'pdf') {
         final path = await _storage.invokeMethod<String>('draftDirectory');
-        final classicDraft =
+        final classicDraft = !legacy &&
             path != null &&
             await DraftStore(
               Directory(path),
@@ -264,13 +275,17 @@ class _HomeState extends State<_Home> {
             'type': entry.type,
             'name': entry.name,
             'key': entry.identity ?? 'sample',
-            'source': entry.source,
-            'revision': doc?.revision,
+            'source': legacy ? null : entry.source,
+            'revision': legacy ? null : doc?.revision,
             'bytes': bytes,
           });
           if (!mounted) return;
           if (opened == true) {
             await refresh();
+            return;
+          }
+          if (legacy) {
+            notice(context.tr('Could not open this document.'));
             return;
           }
           notice(context.tr('Opening classic editor'));
@@ -682,7 +697,7 @@ class _HomeState extends State<_Home> {
                                 '${e.type.toUpperCase()}   ·   ${e.draft ? context.tr("Draft saved") : switch (e.type) {
                                         "docx" => context.tr("Document"),
                                         "xlsx" => context.tr("Spreadsheet"),
-                                        "pdf" || "csv" || "tsv" || "txt" || "odt" || "ods" || "odp" => context.tr("Read only"),
+                                        "doc" || "xls" || "ppt" || "pdf" || "csv" || "tsv" || "txt" || "odt" || "ods" || "odp" => context.tr("Read only"),
                                         _ => context.tr("Presentation"),
                                       }}',
                                 style: TextStyle(
@@ -777,7 +792,7 @@ class _OpenPanel extends StatelessWidget {
                       const SizedBox(height: 5),
                       Text(
                         context.tr(
-                          'DOCX, XLSX, PPTX, PDF, CSV, TSV, TXT, ODT, ODS, ODP\nUp to 24 MiB',
+                          'DOCX, XLSX, PPTX, PDF, CSV, TSV, TXT, ODT, ODS, ODP, DOC, XLS, PPT\nUp to 24 MiB',
                         ),
                         style: TextStyle(
                           color: const Color(0xffc0e3d8),

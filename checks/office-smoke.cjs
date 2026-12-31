@@ -8,10 +8,11 @@ const work=path.resolve(__dirname,'../results/integration')
 fs.mkdirSync(work,{recursive:true})
 process.chdir(work)
 const reading=process.argv.includes('--reading')
-const bundle=reading&&require('../.tools/oo-dev/node_modules/esbuild').buildSync({entryPoints:['../../docs_yaar/office/entry.js'],bundle:true,external:['xlsx'],write:false,platform:'browser',target:'chrome110'}).outputFiles[0].contents
+const legacy=process.argv.includes('--legacy')
+const bundle=(reading||legacy)&&require('../.tools/oo-dev/node_modules/esbuild').buildSync({entryPoints:['../../docs_yaar/office/entry.js'],bundle:true,external:['xlsx'],write:false,platform:'browser',target:'chrome110'}).outputFiles[0].contents
 const stress=process.argv.includes('--stress')
 const inputs=stress?JSON.parse(fs.readFileSync('../step2/files.json','utf8')):[]
-for(const file of reading?['../rich.docx']:stress?[...inputs.map(name=>'../step2/'+name),'../DocsYaar-Reading/Field-reports.docx','../DocsYaar-Reading/Shipment-ledger.xlsx','../DocsYaar-Reading/Depot-review.pptx','../rich.docx']:['../../docs_yaar/assets/sample.docx','../../docs_yaar/assets/marks.xlsx','../../docs_yaar/assets/sample.pptx']){
+for(const file of legacy?['../legacy/probe.doc','../legacy/probe.xls','../legacy/probe.ppt']:reading?['../rich.docx']:stress?[...inputs.map(name=>'../step2/'+name),'../DocsYaar-Reading/Field-reports.docx','../DocsYaar-Reading/Shipment-ledger.xlsx','../DocsYaar-Reading/Depot-review.pptx','../rich.docx']:['../../docs_yaar/assets/sample.docx','../../docs_yaar/assets/marks.xlsx','../../docs_yaar/assets/sample.pptx']){
 const ext=file.split('.').pop(), id=path.basename(file)
 const p=await b.newPage({serviceWorkers:'block',viewport:{width:1100,height:800}})
 try{
@@ -21,8 +22,8 @@ p.on('console',m=>{if(m.type()==='error'&&missed++<12)console.log(m.text().slice
 await p.route('**/*',async route=>{
 const u=new URL(route.request().url())
 if(u.origin!=='https://lab.invalid')return route.abort()
-if(reading&&u.pathname==='/app.js')return route.fulfill({body:Buffer.from(bundle),contentType:mime.js})
-if(reading&&u.pathname==='/index.html')return route.fulfill({path:'../../docs_yaar/office/index.html',contentType:mime.html})
+if(bundle&&u.pathname==='/app.js')return route.fulfill({body:Buffer.from(bundle),contentType:mime.js})
+if(bundle&&u.pathname==='/index.html')return route.fulfill({path:'../../docs_yaar/office/index.html',contentType:mime.html})
 if(reading&&u.pathname==='/reading-part')return route.fulfill({path:'../../docs_yaar/build/import-check/rich.xml',contentType:'text/plain; charset=utf-8'})
 if(u.pathname==='/input.'+ext){
  const data=await p.evaluate(()=>window.output)
@@ -30,14 +31,15 @@ if(u.pathname==='/input.'+ext){
 }
 if(u.pathname==='/vendor/plugins.json')return route.fulfill({json:{pluginsData:[],uri:''}})
 const name=decodeURIComponent(u.pathname.slice(1))
+if(name.endsWith('_ie.js')){console.error('Unexpected legacy fallback',name);process.exitCode=1;return route.fulfill({status:404})}
 const src=name==='input.'+ext?file:'../../.tools/office-assets/office/'+name
 if(name.includes('..')||name.includes('\\')||!fs.existsSync(src)||!fs.statSync(src).isFile()){if(missed++<12)console.log('missing',name);return route.fulfill({status:404})}
 return route.fulfill({path:src,contentType:mime[name.split('.').pop()]||'application/octet-stream'})
 })
-await p.addInitScript(()=>{window.Office={hasOriginal:()=>false,filename:()=> 'Test document',setEditing(v){this.editing=v},parts:[],chunk(i,s){if(!this.editing){this.illegalWrite=true;throw Error('View write')}if(i===0)this.parts=[];this.parts.push(s);return true},finish(mode){console.info('saved '+mode);window.output=this.parts.join('');window.mode=mode;setTimeout(()=>mode==='leave'?draftReady():saved('Draft saved'),100)},exitEditor(){window.exited=true},close(){window.leave()}}})
+await p.addInitScript(()=>{window.Office={hasOriginal:()=>false,filename:()=> 'Test document.'+location.hash.slice(1),setEditing(v){this.editing=v},parts:[],chunk(i,s){if(!this.editing){this.illegalWrite=true;throw Error('View write')}if(i===0)this.parts=[];this.parts.push(s);return true},finish(mode){console.info('saved '+mode);window.output=this.parts.join('');window.mode=mode;setTimeout(()=>mode==='leave'?draftReady():saved('Draft saved'),100)},exitEditor(){window.exited=true},close(){window.leave()}}})
 const start=Date.now()
 await p.goto('https://lab.invalid/index.html#'+ext)
-const view=()=>p.waitForFunction(()=>!document.querySelector('#edit').disabled&&document.querySelector('#save').hidden&&!Office.editing,null,{timeout:60000})
+const view=()=>p.waitForFunction(legacy=>(legacy ? document.querySelector('#edit').hidden && document.querySelector('#edit').disabled && document.querySelector('#status').textContent==='View only' : !document.querySelector('#edit').disabled)&&document.querySelector('#save').hidden&&!Office.editing,legacy,{timeout:60000})
 await view()
 console.log(id,'view ms',Date.now()-start)
 await p.waitForTimeout(1750)
@@ -83,7 +85,7 @@ for(const frame of p.frames()){
  const flags=await frame.evaluate(()=>{const ed=window.Asc?.editor||window.editor;return ed?[ed.isViewMode,ed.asc_isDocumentModified?.()]:null})
  if(flags&&(flags[0]===false||flags[1]))throw Error('Viewer not read only')
 }
-if(stress){
+if(stress||legacy){
  await p.waitForTimeout(700)
  await p.screenshot({path:'scroll-'+id+'.png'})
  await p.click('#close')

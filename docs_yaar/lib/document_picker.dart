@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import 'text_import.dart';
 
+const legacyFormats = {'doc', 'xls', 'ppt'};
 const _channel = MethodChannel('docsyaar/storage');
 
 class PickedDocument {
@@ -41,7 +42,14 @@ class PickedDocument {
     final source = data['source'] as String;
     final bytes = data['bytes'] as Uint8List;
     final type = data['type'] as String;
-    if (!const {'docx', 'xlsx', 'pptx', 'pdf', ...textFormats}.contains(type) ||
+    if (!const {
+          'docx',
+          'xlsx',
+          'pptx',
+          'pdf',
+          ...legacyFormats,
+          ...textFormats,
+        }.contains(type) ||
         bytes.isEmpty ||
         bytes.length > 24 * 1024 * 1024) {
       throw const FormatException(

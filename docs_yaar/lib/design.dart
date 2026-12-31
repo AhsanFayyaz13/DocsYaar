@@ -80,8 +80,9 @@ class PaperIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final (color, icon) = switch (type) {
       'pdf' => (const Color(0xffc53a37), Icons.picture_as_pdf_outlined),
-      'docx' || 'odt' => (const Color(0xff306cda), Icons.subject_rounded),
+      'docx' || 'doc' || 'odt' => (const Color(0xff306cda), Icons.subject_rounded),
       'xlsx' ||
+      'xls' ||
       'ods' ||
       'csv' ||
       'tsv' => (const Color(0xff17805d), Icons.grid_on_rounded),

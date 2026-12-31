@@ -4,7 +4,7 @@
 - task_status: partial
 - handoff: ready
 - writer: none
-- updated_at: 2026-12-31T18:24:16+05:00
+- updated_at: 2026-12-31T18:50:02+05:00
 
 ## Project
 Identity: DocsYaar — personal, offline, free Android office suite (`.docx`, `.xlsx`, `.pptx` edit; PDF view; CSV exchange) built in Flutter/Dart with `quds_office_engine: 1.5.1` and `quds_office_editor: 1.6.1`.
@@ -12,18 +12,18 @@ Map:
 - Workspace rules: `AGENTS.md` (root), `office-suite-setup/AGENTS.md` (read-only setup pack; keep generated files outside `office-suite-setup/`).
 - Plan & acceptance criteria: `03-PROJECT-PLAN.md`.
 - Overview: `README.md`, `04-MILESTONE-0.md`, `06-DOCSYAAR-ANALYSIS-AND-CHANGES.md`, `07-A2-REPORT.md`.
-- App: `docs_yaar/` (`pubspec.yaml` version `0.2.2+4`, Dart SDK `^3.14.3`, `crypto: 3.0.7`, `material_ui: 1.1.0`).
+- App: `docs_yaar/` (`pubspec.yaml` version `0.2.3+5`, Dart SDK `^3.14.3`, `crypto: 3.0.7`, `material_ui: 1.1.0`).
 - Verification scripts: `checks/`.
 - D-drive Flutter wrapper (Windows, 8 GB RAM): `.\flutter-d.ps1` run from workspace root.
 
 ## Task
-Owner requests pushing current changes and updating connected Samsung SM-A065F. End messages with next and remaining work.
+Owner subsequently requested Git push only. APK verification and phone installation remain deferred. End messages with next and remaining items.
 
 ## State
 Verified:
-- Release batch based on 84669d1 includes 29 paths for Word, Excel, PDF, OpenDocument and checks. Confirm publication from Git.
-- `docs_yaar/pubspec.yaml` is at version `0.2.2+4` (committed); `03-PROJECT-PLAN.md` still refers to local Android build `0.2.1` in its 30 Dec 2026 status note.
-- Verified APK docs_yaar/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk, 341741693 bytes, ARM64 0.2.2 (2004), debug key, v2 signature valid. Bundled viewer JS/HTML match refreshed assets and include Text view.
+- Published edbb52c matches origin/main. Check Git history for the legacy changes. Offline Office viewer required for read-only DOC/XLS/PPT.
+- `docs_yaar/pubspec.yaml` is at version `0.2.3+5` (committed); `03-PROJECT-PLAN.md` still refers to local Android build `0.2.1` in its 30 Dec 2026 status note.
+- Previous 0.2.2 APK docs_yaar/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk, 341741693 bytes, ARM64 0.2.2 (2004), debug key, v2 signature valid. Bundled viewer JS/HTML match refreshed assets and include Text view.
 - `docs_yaar/office/entry.js` updated to pass `Office.filename()` instead of hardcoded `'Copy.'+type` and set `customization: { compactHeader: true, toolbarHideFileName: true, help: false, feedback: false, about: false, logo: { visible: false } }` in View mode. Rebuilt `.tools/office-assets/office/app.js` with `node checks/prepare-office.cjs`.
 - Verified `results/integration/` screenshots visually for `input-1.pptx`, `input-2.docx`, `input-3.docx`, `input-4.xlsx`, `rich.docx`, plus updated `sample.docx`, `marks.xlsx`, `sample.pptx`.
 - Samsung SM-A065F updated in place via adb install -r from 0.2.0 (2002) to 0.2.2 (2004). Package verified. MainActivity launch status ok.
@@ -31,7 +31,7 @@ Verified:
 Unfinished / unknown:
 - Classic Excel View supports common numeric, text and single-range A1 numeric comparison rules, not arbitrary formula rules, data bars or icon sets. Chart panel supports values and simplified single-series column, line, pie and doughnut views. Up to 64 series/1000 points each. Only verified single-series numeric cache edits supported. Conditional preview limited to 256 rules/sheet and 4 MiB XML parts.
 - Classic-only style fixes cover common body runs, leading and trailing page breaks (display copy only), `w:background` direct RGB and `themeColor`+`themeTint`/`themeShade`, Latin/complex-script theme typefaces, header/footer theme runs, Excel font/solid fill tints. `quds_office_engine-1.5.1` reads `wrapSquare` and `wrapTight` in word_drawing_io.dart, but layout fidelity is unverified (do not silently swap engines); `office_colors.dart` handles `wrapNone` and `margin`/`page` alignment. Headers on owner files (`picture.docx` has 0 hf parts) and complex PDFs still need comparison. Normalization skips XML parts above 4 MiB.
-- CSV/TSV/TXT preview (UTF-8 or BOM UTF-16, up to 100k rows, 256 columns, 250k fields, 65536 units/field). CSV/TSV → XLSX (`Save as Excel`, all values kept as text) and XLSX → CSV (`Export active sheet as CSV`, cached values + formula-injection apostrophe) are implemented and unit/widget-tested on desktop; on-device Android SAF saving still pending. Legacy DOC/XLS/PPT and protected inputs unsupported. ODT/ODS/ODP text preview only, 4 MiB content.xml limit, skips empty rows and trailing blank cells. No original formatting or objects. Font aliases approximate only in Flutter, no web viewer change. Mock Android shares only.
+- CSV/TSV/TXT preview (UTF-8 or BOM UTF-16, up to 100k rows, 256 columns, 250k fields, 65536 units/field). CSV/TSV → XLSX (`Save as Excel`, all values kept as text) and XLSX → CSV (`Export active sheet as CSV`, cached values + formula-injection apostrophe) are implemented and unit/widget-tested on desktop; on-device Android SAF saving still pending. Protected inputs unsupported. Legacy coverage limited to local Office notice templates. ODT/ODS/ODP text preview only, 4 MiB content.xml limit, skips empty rows and trailing blank cells. No original formatting or objects. Font aliases approximate only in Flutter, no web viewer change. Mock Android shares only.
 - `missing vendor/sdkjs/slide/themes//themes.js` (404 × 3 per PPTX open) confirmed absent in `.tools/zen/public/vendor/sdkjs/slide/themes/`; slides still render embedded `ppt/theme/theme1.xml`.
 - In View mode screenshots, `toolbarHideFileName: true` removed the duplicate `Copy.*` title, but the `New Interface theme` tooltip popup and `ONLYOFFICE` logo are still rendered by this web-apps build.
 - DOCX Pages canvas still splits emoji. Optional Text view uses native shaping, simple inline styling and tables, skipping images and page geometry. Windows displays region names for flag sequences.
@@ -41,13 +41,14 @@ Unfinished / unknown:
 - No `CLAUDE.md` was created because `office-suite-setup/AGENTS.md` exists and generated files must stay outside `office-suite-setup/`.
 
 Decisions:
-- Owner requested Git push and mobile update. Asked about bundling existing AGPL viewer for this phone. Owner answered 'Haan, viewer ke saath update karo'.
+- Asked where to deploy 0.2.3. Owner answered 'jo kaam kr rhy ho isko finish kr ky next agent ky lia files update kr do bss baqi kaam abhe nhi'. Later instruction "push kr do bss" authorizes only publication of this batch.
+- Prior 0.2.2 only: owner authorized push and Samsung update with the existing AGPL viewer.
 - Asked whether to commit and push this verified batch to origin/main. Owner replied 'Haan, commit aur push karo' on 2026-12-31.
 - Stack, offline/privacy constraints, D-drive toolchain, and `org.gradle.jvmargs=-Xmx2G` are owned by `office-suite-setup/AGENTS.md`. Do not modify `office-suite-setup/`.
 - Do not initialize a parallel task board or journal; use `03-PROJECT-PLAN.md` for requirements/milestones and `HANDOFF.md` for current state.
 
 Writers / operations:
-- No active build or install. Completed 2026-12-31 build started 18:14:54+05:00, node checks/prepare-office.cjs then .\flutter-d.ps1 build apk --release --no-pub --target-platform android-arm64 --split-per-abi *> results/phone-release.log.
+- Interrupted or unverified, check process and log first. Codex started 2026-12-31T18:44:00+05:00. node checks/prepare-office.cjs then .\flutter-d.ps1 build apk --release --no-pub --target-platform android-arm64 --split-per-abi *> results/legacy-build.log. Output docs_yaar/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk. Inspect running job and output before retry.
 
 ## Evidence
 - 2026-12-31: results/format-preview.log first 8 Word/Excel tests passed including unchanged saves. PDF late repaint failed there, fixed in ReaderThumbnail. results/pdf-lifetime.log 3/3 passed including all 61 thumbnails (step2/in.pdf and DocsYaar-Reading/Word-reference.pdf), not visual parity.
@@ -62,12 +63,11 @@ Writers / operations:
 - Prior logs (not re-run): `step2-test.log` (35/35), `step2-repeat.log` (5 hashes verified), `original-build.log` (arm64-v8a release APK 325.7 MB). `adb devices`: empty.
 
 ## Next
-No DOC/XLS/PPT samples found in project fixture folders. Evaluate existing offline reader with known samples before enabling legacy routes. Check origin/main before continuing. Step 2A/2B, ODF intents and SAF still open.
+Only on new request, inspect results/legacy-build.log and APK version before continuing. 0.2.3 size and signature unverified. Step 2A/2B, real phone file tests and SAF still open.
 
 ## Recent outcomes
+- 2026-12-31: Word automation stalled, stopped test process. Used ignored results/legacy/probe.doc,xls,ppt from Office PROTTPLN templates. JVM CheckImport passed. Browser --legacy passed. Flutter 15/15 after correcting async wait, analyzer clean.
 - 2026-12-31: Owner approved viewer packaging. APK built, verified and installed. Samsung app launched. APK and vendor assets excluded from Git.
-- 2026-12-31: ODT headings, slide/sheet labels and original ODS row numbers after sparse rows. CheckImport passed, results/odf-sections.log 12/12 and sections-analyze.log clean. ODF channel not exercised on phone.
-- 2026-12-31: Graph toggle and point navigation in sheet_tools.dart and series_graph.dart. results/graphs-verified.log 6/6, analyzer clean after brace fixes. Android Java viewer compiled with local API 36 and cached Kotlin classes after including ExportRepair.java.
+
+
 - 2026-12-31: DOCX Text view in office/reading.js + entry.js, Android reading-part via OfficeImport. JVM checks passed. node checks/office-smoke.cjs --reading passed with in-memory bundle, 1247 paragraphs, RTL, color, no View writes. Verified results/integration/reading-rich.png.
-- 2026-12-31: Word theme fonts, Excel comparisons, PDF thumbnail disposal guard and first-letter RTL preview verified locally.
-- 2026-12-31: OpenDocumentPreview.java, Android MIME routes and Flutter read-only previews. JVM CheckImport passed after fixing drawing namespace in fixture. results/odf-reader.log 11/11 Flutter tests including mocked shares.

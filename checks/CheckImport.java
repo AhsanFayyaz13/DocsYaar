@@ -125,6 +125,21 @@ public class CheckImport {
         Files.createDirectories(work);
         verifySave();
         verifyOpenDocument();
+        for (String legacy : List.of("doc", "xls", "ppt")) {
+            reject(new byte[1024],legacy);
+            Path file = Path.of("results/legacy/probe." + legacy);
+            if (!Files.exists(file)) continue;
+            byte[] input = Files.readAllBytes(file);
+            var detected = OfficeImport.open(new ByteArrayInputStream(input),"",work.toFile());
+            if (!detected.type.equals(legacy) || !Arrays.equals(input, accept(input,legacy)))
+                throw new AssertionError("Legacy detection: " + legacy);
+            reject(input,legacy.equals("doc") ? "ppt" : "doc");
+            byte[] invalid = input.clone();
+            Arrays.fill(invalid,48,52,(byte)0xff);
+            reject(invalid,legacy);
+            System.out.println("Verified legacy " + legacy);
+        }
+
         Path rich = Path.of("results/rich.docx");
         if (Files.exists(rich)) {
             byte[] xml = OfficeImport.readingPart(accept(Files.readAllBytes(rich), "docx"));

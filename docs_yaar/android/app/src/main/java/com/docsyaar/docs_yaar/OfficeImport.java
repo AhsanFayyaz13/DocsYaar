@@ -56,6 +56,71 @@ public final class OfficeImport {
         return open(input, type, cache).bytes;
     }
 
+    public static boolean legacy(String type) {
+        return "doc".equals(type) || "xls".equals(type) || "ppt".equals(type);
+    }
+
+    // Follow only the bounded compound-file directory. Never extract embedded
+    // objects or execute scripts. The offline viewer handles page conversion.
+    private static String legacyType(byte[] bytes) throws IOException {
+        String bad = "Unsupported or damaged legacy Office document.";
+        check(bytes.length >= 1024, bad);
+        java.nio.ByteBuffer b = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        check(b.getLong(0) == 0xe11ab1a1e011cfd0L && b.getShort(28) == -2, bad);
+        int shift = b.getShort(30);
+        check(shift == 9 || shift == 12, bad);
+        int size = 1 << shift;
+        int sectors = bytes.length / size - 1;
+        check(sectors > 0 && bytes.length % size == 0, bad);
+        int count = b.getInt(44);
+        check(count > 0 && count <= sectors && count <= 512, bad);
+        int[] fat = new int[count];
+        int next = b.getInt(68), offset = 76, available = 109;
+        for (int i = 0; i < count; i++) {
+            if (available == 0) {
+                check(next >= 0 && next < sectors, bad);
+                offset = (next + 1) * size;
+                next = b.getInt(offset + size - 4);
+                available = size / 4 - 1;
+            }
+            int id = b.getInt(offset);
+            check(id >= 0 && id < sectors, bad);
+            fat[i] = (id + 1) * size;
+            offset += 4;
+            available--;
+        }
+        Set<Integer> visited = new HashSet<>();
+        int dir = b.getInt(48);
+        String kind = null;
+        while (dir != -2) {
+            check(dir >= 0 && dir < sectors && dir / (size / 4) < count &&
+                visited.add(dir) && visited.size() * (size / 128) <= 4096, bad);
+            for (int pos = (dir + 1) * size; pos < (dir + 2) * size; pos += 128) {
+                int type = b.get(pos + 66);
+                if (type == 0) continue;
+                int len = b.getShort(pos + 64);
+                check(len >= 2 && len <= 64 && len % 2 == 0 && b.getShort(pos + len - 2) == 0, bad);
+                String name = new String(bytes, pos, len - 2, java.nio.charset.StandardCharsets.UTF_16LE)
+                    .toLowerCase(Locale.ROOT);
+                check(!name.contains("vba") && !name.equals("macros") && !name.contains("encrypted")
+                    && !name.equals("encryptioninfo"), "Macro-enabled or protected documents are unsupported.");
+                if (type != 2) continue;
+                String found;
+                switch (name) {
+                    case "worddocument": found = "doc"; break;
+                    case "workbook": case "book": found = "xls"; break;
+                    case "powerpoint document": found = "ppt"; break;
+                    default: continue;
+                }
+                check(kind == null && b.getLong(pos + 120) > 0 && b.getLong(pos + 120) <= bytes.length, bad);
+                kind = found;
+            }
+            dir = b.getInt(fat[dir / (size / 4)] + (dir % (size / 4)) * 4);
+        }
+        check(kind != null, bad);
+        return kind;
+    }
+
     public static Document open(InputStream source, String type, File cache) throws IOException {
         BufferedInputStream input = new BufferedInputStream(source);
         input.mark(8);
@@ -65,8 +130,10 @@ public final class OfficeImport {
         boolean zipHeader = input.read() == 'P' && input.read() == 'K'
                 && input.read() == 3 && input.read() == 4;
         input.reset();
+        boolean compound = input.read() == 0xd0 && input.read() == 0xcf;
+        input.reset();
         if (type.isEmpty() && pdfHeader) type = "pdf";
-        if ("pdf".equals(type) || Arrays.asList("csv","tsv","txt").contains(type)) {
+        if (legacy(type) || compound || "pdf".equals(type) || Arrays.asList("csv","tsv","txt").contains(type)) {
             check(!zipHeader && pdfHeader == type.equals("pdf"), "File contents do not match the document type.");
             ByteArrayOutputStream data = new ByteArrayOutputStream();
             byte[] chunk = new byte[16384];
@@ -76,7 +143,13 @@ public final class OfficeImport {
             }
             check(data.size() > 0, "Empty file.");
             check(!pdfHeader || data.size() >= 8, "Invalid PDF header.");
-            return new Document(type, data.toByteArray());
+            byte[] raw = data.toByteArray();
+            if (compound || legacy(type)) {
+                String detected = legacyType(raw);
+                check(type.isEmpty() || type.equals(detected), "Legacy file type mismatch.");
+                return new Document(detected, raw);
+            }
+            return new Document(type, raw);
         }
         String main;
         switch (type) {
@@ -160,7 +233,13 @@ public final class OfficeImport {
                 }
             }
             check(data.size() <= MAX_BYTES, "Working copy exceeds the 24 MiB test limit.");
-            return new Document(type, data.toByteArray());
+            byte[] raw = data.toByteArray();
+            if (compound || legacy(type)) {
+                String detected = legacyType(raw);
+                check(type.isEmpty() || type.equals(detected), "Legacy file type mismatch.");
+                return new Document(detected, raw);
+            }
+            return new Document(type, raw);
         } finally {
             if (!temp.delete()) temp.deleteOnExit();
         }

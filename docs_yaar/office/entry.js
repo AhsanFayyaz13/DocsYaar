@@ -1,6 +1,7 @@
 import {readingContent} from './reading.js'
 import {createEditor,loadApi,buildDocsConfig} from '../../.tools/zen/packages/oo-offline/src/index.ts'
 const type=location.hash.slice(1)
+const legacy=['doc','xls','ppt'].includes(type)
 const status=document.querySelector('#status'), button=document.querySelector('#save')
 const show=msg=>status.textContent=msg
 const fail=e=>{console.error(e.message);show('Error opening file')}
@@ -31,8 +32,8 @@ function fitPage(position){
    const api=w.Asc?.editor || w.editor
    if(typeof api?.zoomIn==='function'||typeof api?.asc_setZoom==='function'){
     sdk=api
-    if(type==='docx')api.zoomFitToWidth()
-    if(type==='pptx')bindPinch(w,api)
+    if(type==='docx'||type==='doc')api.zoomFitToWidth()
+    if(type==='pptx'||type==='ppt')bindPinch(w,api)
     if(position){
       if(position.sheet!=null)api.asc_showWorksheet?.(position.sheet)
       if(position.scale)api.asc_setZoom?.(position.scale)
@@ -120,6 +121,8 @@ function position(){
     zoom:control?.m_nZoomValue,y:control?.m_dScrollY}
 }
 async function openMode(edit){
+ if(legacy&&edit)return
+ toggle.hidden=legacy
  read.hidden=true
  const token=++session
  ready=false
@@ -152,7 +155,7 @@ async function openMode(edit){
     Office.setEditing(edit)
     show(edit?'Editing':'View only')
     read.hidden=edit||type!=='docx'
-    toggle.disabled=false
+    toggle.disabled=legacy
     button.disabled=!edit
    },500)
   },onError:fail}
@@ -164,7 +167,7 @@ async function openMode(edit){
    await loadApi(options.baseUrl)
    const config=buildDocsConfig({...options,mode:'view',events})
    Object.assign(config.document.permissions,{edit:false,review:false,comment:false,fillForms:false,modifyFilter:false,download:false})
-   Object.assign(config.editorConfig.customization,{compactHeader:true,toolbarHideFileName:true,help:false,feedback:false,about:false,logo:{visible:false}})
+   Object.assign(config.editorConfig.customization,{macros:false,plugins:false,compactHeader:true,toolbarHideFileName:true,help:false,feedback:false,about:false,logo:{visible:false}})
    document.querySelector('#host').innerHTML='<div id="viewer"></div>'
    const viewer=new window.DocsAPI.DocEditor('viewer',config)
    editor={destroy:()=>viewer.destroyEditor()}
