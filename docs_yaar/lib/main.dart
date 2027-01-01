@@ -45,16 +45,15 @@ Future<OfficeController> openSample(String type, [Uint8List? saved]) async {
     throw StateError('Unexpected sample file');
   }
   final OfficeController c = switch (type) {
-    'docx' => WordEditorController(),
+    'docx' => PreviewWord(),
     'xlsx' => PreviewBook(),
     'pptx' => SlideEditorController(),
     _ => throw ArgumentError(type),
   };
   try {
     switch (c) {
-      case WordEditorController():
-        final (working, paper) = await displayCopy(type, bytes);
-        await c.loadBytesAsync(working);
+      case PreviewWord():
+        final paper = await c.loadPreview(bytes);
         if (paper != null) {
           c.config = c.config.copyWith(
             theme: c.config.theme.copyWith(

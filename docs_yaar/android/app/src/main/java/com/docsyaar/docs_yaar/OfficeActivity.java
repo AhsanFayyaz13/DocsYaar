@@ -250,7 +250,12 @@ public class OfficeActivity extends Activity {
           return new WebResourceResponse("text/plain","UTF-8",404,"Unavailable",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
         }
       }
-      if(p.equals("/input."+EXT[index]))return new WebResourceResponse(MIME[index],null,new ByteArrayInputStream(input));
+      if(p.equals("/input."+EXT[index])){
+        byte[] data=input;
+        if("docx".equals(EXT[index]) && "1".equals(uri.getQueryParameter("view")))
+          data=OfficeImport.wordPreview(data);
+        return new WebResourceResponse(MIME[index],null,new ByteArrayInputStream(data));
+      }
       String ext=p.substring(p.lastIndexOf('.')+1);
       String mime=MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
       if(ext.equals("wasm"))mime="application/wasm";

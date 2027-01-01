@@ -8,6 +8,7 @@ import 'package:quds_office_editor/quds_office_editor.dart';
 
 part 'office_export.dart';
 part 'office_colors.dart';
+part 'word_preview.dart';
 part 'sheet_preview.dart';
 part 'sheet_distribution.dart';
 part 'sheet_indicators.dart';
@@ -177,6 +178,61 @@ void _editParagraph(XmlElement source, XmlElement before, XmlElement after) {
   before.children[before.children.indexOf(a)] = b.copy()..parent = before;
 }
 
+// The engine's DOM skips whitespace-only first children, even for
+// <w:t xml:space="preserve"> </w:t>. Restore text nodes in document order.
+XmlDocument _wordXml(String source) {
+  final doc = XmlDocument.parse(source);
+  final root = doc.root;
+  if (root == null) return doc;
+  final pending = [root];
+  final reader = XmlPullReader(source);
+  XmlElement? text;
+  while (reader.next()) {
+    if (reader.eventType == XmlEventType.startElement) {
+      if (pending.isEmpty) throw const FormatException('Word XML mismatch');
+      final node = pending.removeLast();
+      if (node.localName != reader.localName) {
+        throw const FormatException('Word XML mismatch');
+      }
+      pending.addAll(node.childElements.toList().reversed);
+      text =
+          const {
+            't',
+            'delText',
+            'instrText',
+            'delInstrText',
+          }.contains(node.localName)
+          ? node
+          : null;
+    } else if (reader.eventType == XmlEventType.characters &&
+        text != null &&
+        text.children.isEmpty &&
+        reader.isWhitespace) {
+      text.addText(reader.text);
+    } else {
+      text = null;
+    }
+  }
+  return doc;
+}
+
+// Literal newlines in XML attributes become spaces when Word reads the file.
+// Preserve drawing descriptions and other multiline attributes as references.
+String _wordMarkup(XmlDocument doc) {
+  final xml = doc.toXmlString();
+  return xml.replaceAllMapped(
+    RegExp(r'<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<[a-zA-Z_][^<>]*>'),
+    (tag) {
+      final raw = tag[0]!;
+      if (raw.startsWith('<!')) return raw;
+      return raw
+          .replaceAll('\r', '&#13;')
+          .replaceAll('\n', '&#10;')
+          .replaceAll('\t', '&#9;');
+    },
+  );
+}
+
 // Copy new paragraphs before the final section properties. Keep the original
 // styles and numbering definitions, including inherited list references.
 void _word(XmlDocument doc, XmlDocument base, XmlDocument edited) {
@@ -309,9 +365,11 @@ Uint8List _merge(Uint8List input, Uint8List baseline, Uint8List output) {
     if (!original.contains(path) || !path.endsWith('.xml')) {
       _unsupported(path);
     }
-    final doc = XmlDocument.parse(utf8.decode(original.read(path)));
-    final base = XmlDocument.parse(utf8.decode(before));
-    final edited = XmlDocument.parse(utf8.decode(after));
+    final word = path == 'word/document.xml';
+    final parse = word ? _wordXml : XmlDocument.parse;
+    final doc = parse(utf8.decode(original.read(path)));
+    final base = parse(utf8.decode(before));
+    final edited = parse(utf8.decode(after));
     if (path == 'word/document.xml') {
       _word(doc, base, edited);
     } else if (RegExp(r'^xl/worksheets/sheet[0-9]+\.xml$').hasMatch(path)) {
@@ -339,7 +397,7 @@ Uint8List _merge(Uint8List input, Uint8List baseline, Uint8List output) {
       _unsupported(path);
     }
     if (base.toXmlString() != edited.toXmlString()) _unsupported(path);
-    changes[path] = utf8.encode(doc.toXmlString());
+    changes[path] = utf8.encode(word ? _wordMarkup(doc) : doc.toXmlString());
   }
   if (changes.isEmpty) return input;
   final writer = ZipWriter();

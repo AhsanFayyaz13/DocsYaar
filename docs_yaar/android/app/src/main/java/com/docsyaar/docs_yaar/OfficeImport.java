@@ -52,6 +52,50 @@ public final class OfficeImport {
         throw new IOException("Missing document body.");
     }
 
+    // Called only for the viewer's validated DOCX bytes. Editing, recovery and
+    // export always use the unmodified package. Carlito includes all four faces.
+    static byte[] wordPreview(byte[] input) {
+        final String theme = "word/theme/theme1.xml";
+        if (input.length > 8 * MIB) return input;
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(input))) {
+            byte[] buffer = new byte[16384];
+            int total = 0;
+            byte[] replacement = null;
+            for (ZipEntry e; (e = zip.getNextEntry()) != null;) {
+                if (e.getName().startsWith("word/fonts/")) return input;
+                ByteArrayOutputStream part = theme.equals(e.getName()) ? new ByteArrayOutputStream() : null;
+                for (int n; (n = zip.read(buffer)) != -1;) {
+                    if ((total += n) > MAX_TOTAL) return input;
+                    if (part != null) {
+                        if (part.size() + n > 512 * 1024) return input;
+                        part.write(buffer, 0, n);
+                    }
+                }
+                if (part == null) continue;
+                String xml = part.toString("UTF-8");
+                if (xml.indexOf('\ufffd') >= 0) return input;
+                String adjusted = xml.replace("<a:latin typeface=\"Aptos\"", "<a:latin typeface=\"Carlito\"");
+                if (adjusted.equals(xml)) return input;
+                replacement = adjusted.getBytes("UTF-8");
+            }
+            if (replacement == null) return input;
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream(input.length);
+            try (ZipInputStream source = new ZipInputStream(new ByteArrayInputStream(input));
+                 ZipOutputStream out = new ZipOutputStream(bytes)) {
+                for (ZipEntry e; (e = source.getNextEntry()) != null;) {
+                    out.putNextEntry(new ZipEntry(e.getName()));
+                    if (theme.equals(e.getName())) out.write(replacement);
+                    else for (int n; (n = source.read(buffer)) != -1;) out.write(buffer, 0, n);
+                    out.closeEntry();
+                    if (bytes.size() > 8 * MIB) return input;
+                }
+            }
+            return bytes.toByteArray();
+        } catch (IOException | IllegalArgumentException ignored) {
+            return input;
+        }
+    }
+
     public static byte[] read(InputStream input, String type, File cache) throws IOException {
         return open(input, type, cache).bytes;
     }

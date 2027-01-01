@@ -2,9 +2,9 @@
 
 - format: cross-agent-handoff/1
 - task_status: partial
-- handoff: ready
-- writer: none
-- updated_at: 2027-01-02T01:04:30+05:00
+- handoff: working
+- writer: Codex
+- updated_at: 2027-01-02T02:15:03+05:00
 
 ## Project
 Identity: DocsYaar — personal, offline, free Android office suite (`.docx`, `.xlsx`, `.pptx` edit; PDF view; CSV exchange) built in Flutter/Dart with `quds_office_engine: 1.5.1` and `quds_office_editor: 1.6.1`.
@@ -12,32 +12,32 @@ Map:
 - Workspace rules: `AGENTS.md` (root), `office-suite-setup/AGENTS.md` (read-only setup pack; keep generated files outside `office-suite-setup/`).
 - Plan & acceptance criteria: `03-PROJECT-PLAN.md`.
 - Overview: `README.md`, `04-MILESTONE-0.md`, `06-DOCSYAAR-ANALYSIS-AND-CHANGES.md`, `07-A2-REPORT.md`.
-- App: `docs_yaar/` (`pubspec.yaml` version `0.2.4+6`, Dart SDK `^3.14.3`, `crypto: 3.0.7`, `material_ui: 1.1.0`).
+- App: `docs_yaar/` (`pubspec.yaml` version `0.2.5+7`, Dart SDK `^3.14.3`, `crypto: 3.0.7`, `material_ui: 1.1.0`).
 - Verification scripts: `checks/`.
 - D-drive Flutter wrapper (Windows, 8 GB RAM): `.\flutter-d.ps1` run from workspace root.
 
 ## Task
-Owner requested push of the current batch to main. End messages with next and remaining items.
+Owner confirmed the roll slip PDF and requested work on DocsYaar viewer. End messages with next and remaining items.
 
 ## State
 Verified:
-- Batch based on cb13162. Check Git for current revision. Legacy preview requires bundled viewer.
+- main pushed c30e265. Check Git for current revision. Legacy preview requires bundled viewer.
 
-- Local ARM64 release 0.2.4 (2006), 317417949 bytes, SHA256 41E0083244A623086C83C5325ABF96779B4E151CFCA688BC080FCE3B15ADB05B. Debug signing config. V2, CRC, viewer match, 267 fonts, x2t and all 36 theme binaries verified. No theme source decks.
+- 0.2.5 ARM64 (2007), 317549089 bytes SHA256 F12C6AE5E911DB9F2D86029FEC7255D74BACAEF536E888A799F40C211AA0F352. Debug key, V2/CRC/267 fonts and viewer match verified.
 - Offline viewer rebuilt via node checks/prepare-office.cjs with actual filename and compact header.
 - Verified `results/integration/` screenshots visually for `input-1.pptx`, `input-2.docx`, `input-3.docx`, `input-4.xlsx`, `rich.docx`, plus updated `sample.docx`, `marks.xlsx`, `sample.pptx`.
-- Samsung SM-A065F updated in place via adb install -r from 0.2.0 (2002) to 0.2.2 (2004). Package verified. MainActivity launch status ok.
+- Samsung SM-A065F Android 16 updated via adb install -r 0.2.2 -> 0.2.5 (2007), verified launch.
 
 Unfinished / unknown:
 - Classic Excel View supports common numeric, text and single-range A1 numeric comparison rules, plus standard bars and three-arrow/traffic-light previews. No arbitrary formulas or x14 extensions. Chart panel supports values and simplified single-series column, line, pie and doughnut views. Up to 64 series/1000 points each. Only verified single-series numeric cache edits supported. Conditional preview limited to 256 rules/sheet and 4 MiB XML parts.
-- Classic-only style fixes cover common body runs, leading and trailing page breaks (display copy only), `w:background` direct RGB and `themeColor`+`themeTint`/`themeShade`, Latin/complex-script theme typefaces, header/footer theme runs, Excel font/solid fill tints. `quds_office_engine-1.5.1` reads `wrapSquare` and `wrapTight` in word_drawing_io.dart, but layout fidelity is unverified (do not silently swap engines); `office_colors.dart` handles `wrapNone` and `margin`/`page` alignment. Headers on owner files (`picture.docx` has 0 hf parts) and complex PDFs still need comparison. Normalization skips XML parts above 4 MiB.
-- CSV/TSV/TXT preview (UTF-8 or BOM UTF-16/32, up to 100k rows, 256 columns, 250k fields, 65536 units/field). CSV/TSV → XLSX (`Save as Excel`, all values kept as text) and XLSX → CSV (`Export active sheet as CSV`, cached values + formula-injection apostrophe) are implemented and unit/widget-tested on desktop; on-device Android SAF saving still pending. Protected inputs unsupported. Legacy coverage limited to local Office notice templates. ODT/ODS/ODP text preview only, 4 MiB content.xml limit, skips empty rows and trailing blank cells. No original formatting or objects. Font aliases approximate only in Flutter, no web viewer change. Mock Android shares only.
+- Classic display copy resolves common Word themes, fonts, backgrounds, page breaks and Excel tints (4 MiB XML cap). Picture offsets corrected for margin/page and paragraph anchors. Square/tight text reflow unverified. Headers and complex PDFs need comparison.
+- TXT/CSV/TSV UTF-8 and BOM UTF-16/32. 100k rows, 256 columns, 250k fields, 65536 units/field. CSV to XLSX text; XLSX to CSV cached values, formula guard. Legacy preview templates only. ODF text only, 4 MiB XML cap. Protected files unsupported.
 - `missing vendor/sdkjs/slide/themes//themes.js` (404 × 3 per PPTX open) confirmed absent in `.tools/zen/public/vendor/sdkjs/slide/themes/`; slides still render embedded `ppt/theme/theme1.xml`.
 - In View mode screenshots, `toolbarHideFileName: true` removed the duplicate `Copy.*` title, but the `New Interface theme` tooltip popup and `ONLYOFFICE` logo are still rendered by this web-apps build.
 - DOCX Pages canvas still splits emoji. Optional Text view uses native shaping, simple inline styling and tables, skipping images and page geometry. Windows displays region names for flag sequences.
-- APK 302.7 MiB, above ~237 MB goal.
+- APK 302.8 MiB, above ~237 MB goal.
 - Physical Android verification for Step 2A (all routes, scroll/zoom restore, hashes/draft timestamps) and Step 2B remains open (phone available at install).
-- Full phone file-opening and editing tests remain pending.
+- Phone smoke only. No destructive tests.
 - No `CLAUDE.md` was created because `office-suite-setup/AGENTS.md` exists and generated files must stay outside `office-suite-setup/`.
 
 Decisions:
@@ -48,7 +48,8 @@ Decisions:
 - Do not initialize a parallel task board or journal; use `03-PROJECT-PLAN.md` for requirements/milestones and `HANDOFF.md` for current state.
 
 Writers / operations:
-- No jobs. APK predates Excel, importer and viewer changes.
+- Codex: resumed PDF roll-slip fix. The pre-fix diagnostic failed with empty ops; the indirect `/Contents` array fix passed `slip-fixed.log` with 1410 text draws and 63 runs.
+- Build attempt: `.\flutter-d.ps1 build apk --release --target-platform android-arm64 --split-per-abi` stayed silent and produced no new APK; stopped 2027-01-02T02:12:00+05:00. Faster targeted test was also stopped after 120 seconds with no output. Existing desktop evidence remains `results/slip-fixed.log`.
 
 ## Evidence
 - 2026-12-31: results/format-preview.log first 8 Word/Excel tests passed including unchanged saves. PDF late repaint failed there, fixed in ReaderThumbnail. results/pdf-lifetime.log 3/3 passed including all 61 thumbnails (step2/in.pdf and DocsYaar-Reading/Word-reference.pdf), not visual parity.
@@ -63,16 +64,21 @@ Writers / operations:
 - Prior step2-test.log 35/35, step2-repeat.log 5 hashes verified.
 
 ## Next
-Next: Word pagination and image wrapping. Larger limits need device profiling. Rebuild before installing new changes. Android Step 2A/2B, SAF, legacy shares and Excel headings pending.
+Next: Android sharing via WhatsApp/Gmail, legacy, recovery and save/backup tests. Compare rich Word on device, Classic wrapping, Excel export to CSV, large files. Local since c30e265. No new push requested.
 
 ## Recent outcomes
+- Phone 0.2.5 ACTION_VIEW: CSV scores, PDF 1/3, XLSX headers (Total partly offscreen), Word Pages/Text/Edit/Done/View, PPTX 1/2. Downloads/DocsYaar-QA-025 hashes matched after SAF export (results/phone-025). Downloads/DocsYaar-copy.xlsx openpyxl verified 3x2 including Urdu. checks/check_word_roundtrip.py passed.
+- Desktop Word read-only original and edited report both 16 pages, 14 inline objects, 1 floating, wrap geometry and text match. Analyzer clean.
+- Edited-picture test exposed missing spaces and changed description newlines externally. Fixed; python-docx compared 197 original paragraphs, 10 drawings/media and new bold text. results/mobile-word-fixed.log 13/13.
+- Word PreviewWord/office_colors.dart: report 10 pictures and unchanged save, wrap offset tests. results/word-final.log 11/11, word-picture-final.log 6/6, word-analyze.log clean after brace fix. Viewer rebuilt, word-modern.log all three formats passed. Java fallback limited to standard theme1 Aptos, <=8 MiB without embedded fonts. Edit uses original theme. Phone pending.
+- Chrome picture.docx: break/alias changes stayed 17 pages. View-only Aptos -> Carlito theme now 16 pages, cover ends correctly. results/word-fixed.log, CheckWordPreview non-theme parts identical.
 - Classic Excel View indicators added in sheet_indicators.dart and indicator_painter.dart. results/indicators-test.log 15/15 (both themes, zoom, scroll, edit, unchanged save), indicators-analyze.log clean after brace fixes. Phone pending.
-- Raw PDF/text/legacy 64 KiB blocks, partial reads verified to unchanged 24 MiB cap (results/large-import.log). OfficeActivity javac passed SDK36 after adding existing FileActionsKt. Viewer rebuilt. results/fallback-modern.log view/edit/copy/view passed, fallback-home.log 7/7, fallback-analyze.log clean. Draft/edit excluded from initial JS fallback. Phone pending.
+- Raw PDF/text/legacy bounded reads to 24 MiB (large-import.log). Viewer fallback excludes edits/drafts (fallback-home.log 7/7).
 - Simulated initial viewer fetch failures requested Classic once per DOCX/XLSX/PPTX without writes (results/fallback-smoke.log).
 - Android signature detection and UTF-32 passed results/phase1-import.log, phase1-text.log 17/17 and phase1-unicode.log 11/11 after lint fix.
 - Saved and verified DocsYaar-Analysis-and-Roadmap-2027-01-02.md as requested.
 - Classic Excel 2/3-color scales, contrast, ranks, averages (500k scan budget), chart percentages and drag. Fixed default black text and test scope/duplication. results/scales-final.log 10/10 and scales-analyze.log clean.
 - Fixed lost B1:D1 via viewer_workbook.dart. All 84 cells preserved (results/024-*.log).
 - Word Text search, size, RTL, styles and tables passed --reading and office-024.log. themes.js warning remains.
-- 2027-01-01: Rebuilt local 0.2.4 with Excel fix after first theme-size build. No phone connected.
+- 0.2.4 superseded.
 - 2026-12-31: Word automation stalled, stopped test process. Used ignored results/legacy/probe.doc,xls,ppt from Office PROTTPLN templates. JVM CheckImport passed. Browser --legacy passed. Flutter 15/15 after correcting async wait, analyzer clean.

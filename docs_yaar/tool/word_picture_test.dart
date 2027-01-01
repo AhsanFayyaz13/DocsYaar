@@ -8,6 +8,54 @@ import 'package:quds_office_editor/quds_office_editor.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('Picture offsets use page coordinates for wrapNone and margins for square and tight', () async {
+    final source = ZipReader.fromBytes(
+      File('assets/sample.docx').readAsBytesSync(),
+    );
+    final out = ZipWriter();
+    String picture(String wrap, String origin) =>
+        '<w:p><w:r><w:drawing><wp:anchor>'
+        '<wp:positionH relativeFrom="$origin"><wp:posOffset>1270000</wp:posOffset></wp:positionH>'
+        '<wp:positionV relativeFrom="margin"><wp:align>bottom</wp:align></wp:positionV>'
+        '<wp:extent cx="1270000" cy="1270000"/><wp:$wrap/>'
+        '<a:graphic><a:graphicData><pic:pic/></a:graphicData></a:graphic>'
+        '</wp:anchor></w:drawing></w:r></w:p>';
+    final xml =
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+        'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" '
+        'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+        'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>'
+        '${picture("wrapNone", "margin")}${picture("wrapSquare", "page")}${picture("wrapTight", "page")}'
+        '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/>'
+        '<w:pgMar w:left="1440" w:right="1440" w:top="720" w:bottom="1440"/></w:sectPr>'
+        '</w:body></w:document>';
+    for (final name in source.fileNames) {
+      out.addFile(
+        name,
+        name == 'word/document.xml' ? utf8.encode(xml) : source.read(name),
+      );
+    }
+    final (copy, _) = await displayCopy('docx', out.close());
+    final body = XmlDocument.parse(
+      utf8.decode(ZipReader.fromBytes(copy).read('word/document.xml')),
+    ).root!.firstChild('body')!;
+    for (final (i, p) in body.childrenNamed('p').indexed) {
+      final anchor = p
+          .firstChild('r')!
+          .firstChild('drawing')!
+          .firstChild('anchor')!;
+      final h = anchor.firstChild('positionH')!;
+      expect(h.getAttribute('relativeFrom'), i == 0 ? 'page' : 'margin');
+      expect(h.firstChild('posOffset')!.text, i == 0 ? '2184400' : '355600');
+      final v = anchor.firstChild('positionV')!;
+      if (i == 0) {
+        expect(v.firstChild('posOffset')!.text, '7874000');
+      } else {
+        expect(v.firstChild('align')!.text, 'bottom');
+      }
+    }
+  });
+
   test(
     'Word resolves Latin and complex script theme fonts for display',
     () async {
@@ -67,11 +115,69 @@ void main() {
           .whereType<WmlVisual>()
           .toList();
       expect(pictures.length, 10);
+      final floating = pictures.singleWhere(
+        (p) => (p.visual.offsetY - .5).abs() < .01,
+      );
+      final frame = c.documentLaidOut.pages
+          .expand((p) => p.frames)
+          .singleWhere((box) => identical(box.visual, floating.visual));
+      expect(frame.y, greaterThan(72));
+      expect(floating.visual.offsetY, closeTo(.5, .01));
+      final position = frame.y;
+      c.relayout();
+      expect(
+        c.documentLaidOut.pages
+            .expand((p) => p.frames)
+            .singleWhere((box) => identical(box.visual, floating.visual))
+            .y,
+        position,
+      );
       final x = (11906 * 635 - 4248885) / 2 / 12700;
       expect(pictures.any((p) => (p.visual.offsetX - x).abs() < .01), isTrue);
       expect(await saveSample(c), orderedEquals(input));
     },
   );
+  test(
+    'Edited picture report keeps wrap settings and all media on reopen',
+    () async {
+      final input = await File('../results/step2/picture.docx').readAsBytes();
+      final c = await openSample('docx', input) as WordEditorController;
+      addTearDown(c.dispose);
+      c.document.sections.last.blocks.add(
+        WmlParagraph(
+          inlines: [
+            WmlRun(
+              text: 'DocsYaar verification',
+              properties: WmlRunProps(bold: true),
+            ),
+          ],
+        ),
+      );
+      final saved = await saveSample(c);
+      final original = ZipReader.fromBytes(input);
+      final copy = ZipReader.fromBytes(saved);
+      for (final path in original.fileNames.where(
+        (p) => p != 'word/document.xml',
+      )) {
+        expect(
+          copy.read(path),
+          orderedEquals(original.read(path)),
+          reason: path,
+        );
+      }
+      final reopened = await openSample('docx', saved) as WordEditorController;
+      addTearDown(reopened.dispose);
+      expect(reopened.document.paragraphs.last.text, 'DocsYaar verification');
+      expect(
+        reopened.document.sections
+            .expand((s) => s.blocks)
+            .whereType<WmlVisual>(),
+        hasLength(10),
+      );
+      await File('../results/step2/edited-picture.docx').writeAsBytes(saved);
+    },
+  );
+
   test('Working copy resolves paper and header/footer theme RGB', () async {
     final z = ZipReader.fromBytes(
       await File('assets/sample.docx').readAsBytes(),

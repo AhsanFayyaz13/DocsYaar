@@ -1,3 +1,4 @@
+const pagination=process.argv.includes('--pagination')
 const {chromium}=require('../.tools/oo-dev/node_modules/playwright-core')
 const fs=require('fs'),path=require('path')
 const mime={html:'text/html',css:'text/css',js:'text/javascript',json:'application/json',wasm:'application/wasm',png:'image/png',svg:'image/svg+xml',woff:'font/woff',woff2:'font/woff2',ttf:'font/ttf',xml:'application/xml'}
@@ -11,10 +12,11 @@ const workbook=process.argv.includes('--workbook')
 const reading=process.argv.includes('--reading')
 const legacy=process.argv.includes('--legacy')
 const fallback=process.argv.includes('--fallback')
-const bundle=(fallback||reading||legacy)&&require('../.tools/oo-dev/node_modules/esbuild').buildSync({entryPoints:['../../docs_yaar/office/entry.js'],bundle:true,external:['xlsx'],write:false,platform:'browser',target:'chrome110'}).outputFiles[0].contents
+const bundle=(pagination||fallback||reading||legacy)&&require('../.tools/oo-dev/node_modules/esbuild').buildSync({entryPoints:['../../docs_yaar/office/entry.js'],bundle:true,external:['xlsx'],write:false,platform:'browser',target:'chrome110'}).outputFiles[0].contents
 const stress=process.argv.includes('--stress')
+
 const inputs=stress?JSON.parse(fs.readFileSync('../step2/files.json','utf8')):[]
-for(const file of workbook?['../marks-staged.xlsx']:legacy?['../legacy/probe.doc','../legacy/probe.xls','../legacy/probe.ppt']:reading?['../rich.docx']:stress?[...inputs.map(name=>'../step2/'+name),'../DocsYaar-Reading/Field-reports.docx','../DocsYaar-Reading/Shipment-ledger.xlsx','../DocsYaar-Reading/Depot-review.pptx','../rich.docx']:['../../docs_yaar/assets/sample.docx','../../docs_yaar/assets/marks.xlsx','../../docs_yaar/assets/sample.pptx']){
+for(const file of pagination?['../step2/picture.docx']:workbook?['../marks-staged.xlsx']:legacy?['../legacy/probe.doc','../legacy/probe.xls','../legacy/probe.ppt']:reading?['../rich.docx']:stress?[...inputs.map(name=>'../step2/'+name),'../DocsYaar-Reading/Field-reports.docx','../DocsYaar-Reading/Shipment-ledger.xlsx','../DocsYaar-Reading/Depot-review.pptx','../rich.docx']:['../../docs_yaar/assets/sample.docx','../../docs_yaar/assets/marks.xlsx','../../docs_yaar/assets/sample.pptx']){
 const ext=file.split('.').pop(), id=path.basename(file)
 const p=await b.newPage({serviceWorkers:'block',viewport:{width:1100,height:800}})
 try{
@@ -28,6 +30,7 @@ if(bundle&&u.pathname==='/app.js')return route.fulfill({body:Buffer.from(bundle)
 if(bundle&&u.pathname==='/index.html')return route.fulfill({path:'../../docs_yaar/office/index.html',contentType:mime.html})
 if(reading&&u.pathname==='/reading-part')return route.fulfill({path:'../../docs_yaar/build/import-check/rich.xml',contentType:'text/plain; charset=utf-8'})
 if(u.pathname==='/input.'+ext){
+ if(pagination&&u.searchParams.get('view')==='1')return route.fulfill({path:'../step2/picture-preview.docx',contentType:'application/octet-stream'})
  if(fallback)return route.fulfill({status:422,body:'Simulated preview failure'})
  const data=await p.evaluate(()=>window.output)
  if(data)return route.fulfill({body:Buffer.from(data,'base64'),contentType:'application/octet-stream'})
@@ -57,10 +60,20 @@ for(const frame of p.frames()){
 const result=await frame.evaluate(()=>{const ed=window.Asc?.editor||window.editor;if(!ed)return null;return [ed.isViewMode,ed.asc_isDocumentModified?.(),ed.asc_getWorksheetsCount?.(),ed.getCountPages?.(),ed.asc_getCountPages?.(),ed.WordControl?.m_oLogicDocument?.Slides?.length,ed.WordControl?.m_oDrawingDocument?.m_lPagesCount] }).catch(()=>null)
 if(result){
  console.log(id,JSON.stringify(result))
+ if(pagination && result[6]){
+  // Only positions and counts. Keep private report text out of logs.
+  const pages=await frame.evaluate(()=>{
+   const doc=(window.Asc?.editor||window.editor).WordControl.m_oLogicDocument
+   return doc.Pages.map(page=>[page.Pos,page.EndPos])
+  })
+  console.log('Page block ranges',JSON.stringify(pages))
+  if(pages.length!==16||pages[0][1]!==29)throw Error('Unexpected Word cover pagination')
+ }
  if(result[0]===true&&result.slice(2).some(n=>n>0))viewerFound=true
 }
 }
 if(!viewerFound)throw Error('No read-only SDK with pages or sheets')
+if(pagination)continue
 if(reading){
  await p.click('#read')
  await p.waitForSelector('#paper article',{timeout:7000})

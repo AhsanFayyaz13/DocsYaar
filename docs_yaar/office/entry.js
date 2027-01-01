@@ -238,7 +238,7 @@ async function openMode(edit){
   Office.setEditing(false)
   editor?.destroy()
   if(url)URL.revokeObjectURL(url)
-  const r=await fetch('/input.'+type,{cache:'no-store'})
+  const r=await fetch('/input.'+type+(!edit&&type==='docx'?'?view=1':''),{cache:'no-store'})
   if(!r.ok)throw Error('No document')
   url=URL.createObjectURL(await r.blob())
   const options={baseUrl:location.origin+'/',document:{fileType:type,title:Office.filename()||('Document.'+type),url},lang:'en',user:{id:'1',name:'Local'}}

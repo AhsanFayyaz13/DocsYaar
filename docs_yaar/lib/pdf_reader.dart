@@ -31,6 +31,35 @@ class _ReaderThumbnailRender extends RenderPdfPageThumb {
   }
 }
 
+// Quds handles direct /Contents arrays, but treats an indirect array as
+// a single stream. Resolve only that case while constructing the display list.
+Future<PdfViewerController> openReaderPdf(Uint8List bytes) async {
+  final (file, lists) = await Isolate.run(() {
+    final file = PdfFile.open(bytes);
+    final lists = <PdfDisplayList>[];
+    for (var i = 0; i < file.pageCount; i++) {
+      final page = file.pageDict(i);
+      final contents = page['Contents'];
+      if (contents is PdfCosRef) {
+        final resolved = file.store.deref(contents);
+        if (resolved is PdfCosArray) {
+          page['Contents'] = resolved;
+          try {
+            lists.add(file.displayList(i));
+          } finally {
+            page['Contents'] = contents;
+          }
+          continue;
+        }
+      }
+      lists.add(file.displayList(i));
+    }
+    if (lists.isEmpty) throw const FormatException('Empty PDF');
+    return (file, lists);
+  });
+  return PdfViewerController(file: file, lists: lists);
+}
+
 class PdfReader extends StatefulWidget {
   const PdfReader({
     super.key,
@@ -66,22 +95,18 @@ class _PdfReaderState extends State<PdfReader> {
   }
 
   Future<void> load() async {
-    final c = PdfViewerController();
     try {
-      await c.loadBytesAsync(widget.document.bytes);
-      if (c.pageCount == 0 || c.lists.length != c.pageCount) {
-        throw const FormatException();
-      }
+      final c = await openReaderPdf(widget.document.bytes);
       if (!mounted) {
         c.dispose();
         return;
       }
+      c.goToPage(widget.initialPage);
       c.config = c.config.copyWith(
         theme: documentTheme(Theme.of(context).brightness),
       );
       setState(() => pdf = c);
     } catch (_) {
-      c.dispose();
       if (mounted) setState(() => failed = true);
     }
   }

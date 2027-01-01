@@ -3,8 +3,16 @@ part of 'sample_preservation.dart';
 // Quds consumes literal Word run colors and tints spreadsheet channels
 // independently. Resolve only the working copy. Keep the source for strict save.
 Future<(Uint8List, int?)> displayCopy(String type, Uint8List input) async {
+  final result = await _displayData(type, input);
+  return (result.$1, result.$2);
+}
+
+Future<(Uint8List, int?, List<_AnchorHint?>)> _displayData(
+  String type,
+  Uint8List input,
+) {
   return Isolate.run(() {
-    final (Uint8List, int?) unchanged = (input, null);
+    final unchanged = (input, null, <_AnchorHint?>[]);
     try {
       final package = _Package(input);
       final word = type == 'docx';
@@ -17,7 +25,10 @@ Future<(Uint8List, int?)> displayCopy(String type, Uint8List input) async {
       if (!word && !source.contains('tint=')) {
         return unchanged;
       }
-      final doc = XmlDocument.parse(source);
+      final doc = word ? _wordXml(source) : XmlDocument.parse(source);
+      final hints = word && source.contains('positionV')
+          ? _pictureHints(doc.root?.firstChild('body'))
+          : <_AnchorHint?>[];
       int? background;
       if (word) {
         final (scheme, mapping, fontScheme) = _loadWordTheme(package);
@@ -37,7 +48,7 @@ Future<(Uint8List, int?)> displayCopy(String type, Uint8List input) async {
                 .take(12)) {
           final rawBand = package.zip.read(part);
           if (rawBand.length > 512 * 1024) continue;
-          final band = XmlDocument.parse(utf8.decode(rawBand));
+          final band = _wordXml(utf8.decode(rawBand));
           if (_wordDisplay(package, band.root!, scheme, mapping, fontScheme)) {
             package.write(part, band);
           }
@@ -48,11 +59,11 @@ Future<(Uint8List, int?)> displayCopy(String type, Uint8List input) async {
       } else if (_sheetColors(package, doc.root!)) {
         package.write(path, doc);
       }
-      if (package.changes.isEmpty) return (input, background);
+      if (package.changes.isEmpty) return (input, background, hints);
       if ((package.changes[path]?.length ?? 0) > raw.length + 2 * 1024 * 1024) {
         return unchanged;
       }
-      return (package.finish(), background);
+      return (package.finish(), background, hints);
     } on Exception {
       // Optional styles should never prevent the normal importer from opening a file.
       return unchanged;
@@ -185,12 +196,72 @@ bool _alignPictures(XmlElement body) {
                 null) {
           continue;
         }
+        final absolute = anchor.firstChild('wrapNone') != null;
+        if (absolute) {
+          final v = anchor.firstChild('positionV');
+          final origin = v?.getAttribute('relativeFrom');
+          final align = v?.firstChild('align');
+          final offset = v?.firstChild('posOffset');
+          final height = int.tryParse(
+            section?.firstChild('pgSz')?.getAttribute('h') ?? '',
+          );
+          final cy = int.tryParse(
+            anchor.firstChild('extent')?.getAttribute('cy') ?? '',
+          );
+          if (v != null &&
+              height != null &&
+              height > 0 &&
+              height <= 31680 &&
+              cy != null &&
+              cy > 0 &&
+              (origin == 'margin' || origin == 'page')) {
+            final top = origin == 'margin'
+                ? int.tryParse(margins?.getAttribute('top') ?? '')
+                : 0;
+            final bottom = origin == 'margin'
+                ? int.tryParse(margins?.getAttribute('bottom') ?? '')
+                : 0;
+            final node = align ?? offset;
+            if (top != null && bottom != null && node != null) {
+              final start = top * 635;
+              final end = (height - bottom) * 635 - cy;
+              final delta = int.tryParse(offset?.text ?? '');
+              final y = switch (align?.text.trim()) {
+                'top' => start,
+                'center' => (start + end) ~/ 2,
+                'bottom' => end,
+                null when origin == 'margin' && delta != null => start + delta,
+                _ => null,
+              };
+              if (y != null && end >= start) {
+                node
+                  ..localName = 'posOffset'
+                  ..text = '$y';
+                v.setAttribute('relativeFrom', 'page');
+                changed = true;
+              }
+            }
+          }
+        }
         final h = anchor.firstChild('positionH');
         final align = h?.firstChild('align');
         final origin = h?.getAttribute('relativeFrom');
         final size = int.tryParse(
           anchor.firstChild('extent')?.getAttribute('cx') ?? '',
         );
+        final existing = h?.firstChild('posOffset');
+        final dx = int.tryParse(existing?.text ?? '');
+        final margin = int.tryParse(margins?.getAttribute('left') ?? '');
+        if (h != null &&
+            existing != null &&
+            dx != null &&
+            margin != null &&
+            ((absolute && origin == 'margin') ||
+                (!absolute && origin == 'page'))) {
+          existing.text = '${dx + (absolute ? margin : -margin) * 635}';
+          h.setAttribute('relativeFrom', absolute ? 'page' : 'margin');
+          changed = true;
+        }
         if (h == null ||
             align == null ||
             size == null ||
@@ -210,7 +281,6 @@ bool _alignPictures(XmlElement body) {
           _ => null,
         };
         if (x == null) continue;
-        final absolute = anchor.firstChild('wrapNone') != null;
         align
           ..localName = 'posOffset'
           ..text = '${absolute ? x : x - left * 635}';
