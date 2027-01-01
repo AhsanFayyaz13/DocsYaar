@@ -217,6 +217,10 @@ class _DocumentReaderState extends State<DocumentReader> {
               child: IgnorePointer(
                 child: switch (c) {
                   WordEditorController w => QudsWordEditor(controller: w),
+                  PreviewBook s => CustomPaint(
+                    foregroundPainter: SheetIndicators(s),
+                    child: QudsSheetEditor(controller: s),
+                  ),
                   SheetEditorController s => QudsSheetEditor(controller: s),
                   _ => const SizedBox.shrink(),
                 },

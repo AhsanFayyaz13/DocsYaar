@@ -271,16 +271,18 @@ class _HomeState extends State<_Home> {
               doc?.bytes ??
               (await rootBundle.load('assets/sample.${entry.type}')).buffer
                   .asUint8List();
-          final opened = await _storage.invokeMethod<bool>('openOffice', {
+          final staged = entry.type == 'xlsx' ? await viewerWorkbook(bytes) : bytes;
+          if (!mounted) return;
+          final opened = staged != null && await _storage.invokeMethod<bool>('openOffice', {
             'type': entry.type,
             'name': entry.name,
             'key': entry.identity ?? 'sample',
             'source': legacy ? null : entry.source,
             'revision': legacy ? null : doc?.revision,
-            'bytes': bytes,
-          });
+            'bytes': staged,
+          }) == true;
           if (!mounted) return;
-          if (opened == true) {
+          if (opened) {
             await refresh();
             return;
           }

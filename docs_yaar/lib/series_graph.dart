@@ -20,6 +20,14 @@ class _SeriesGraphState extends State<_SeriesGraph> {
     final (label, value) = points[index];
     final colors = Theme.of(context).colorScheme;
     final painter = _SeriesPainter(widget.kind, points, index, colors);
+    final share = painter.radial && painter.total > 0
+        ? '  ·  ${(100 * painter.values[index] / painter.total).toStringAsFixed(1)}%'
+        : '';
+    void select(Offset position, Size size) {
+      final next = painter.indexAt(position, size);
+      if (next != null && next != selected) setState(() => selected = next);
+    }
+
     return Column(
       children: [
         Expanded(
@@ -28,11 +36,14 @@ class _SeriesGraphState extends State<_SeriesGraph> {
             child: LayoutBuilder(
               builder: (_, box) => GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTapDown: (tap) {
-                  final next = painter.indexAt(tap.localPosition, box.biggest);
-                  if (next != null) setState(() => selected = next);
-                },
-                child: CustomPaint(painter: painter, size: box.biggest),
+                onTapDown: (tap) => select(tap.localPosition, box.biggest),
+                onHorizontalDragUpdate: (drag) =>
+                    select(drag.localPosition, box.biggest),
+                child: CustomPaint(
+                  key: const ValueKey('series-plot'),
+                  painter: painter,
+                  size: box.biggest,
+                ),
               ),
             ),
           ),
@@ -50,7 +61,7 @@ class _SeriesGraphState extends State<_SeriesGraph> {
               child: Semantics(
                 liveRegion: true,
                 child: Text(
-                  '${index + 1} / ${points.length}   ·   $label   ·   $value',
+                  '${index + 1} / ${points.length}   ·   $label   ·   $value$share',
                   style: Theme.of(context).textTheme.titleMedium,
                   textAlign: TextAlign.center,
                   maxLines: 2,
@@ -95,6 +106,9 @@ class _SeriesPainter extends CustomPainter {
     }
     final delta = tap - size.center(Offset.zero);
     if (delta.distance > size.shortestSide / 2) return null;
+    if (kind == 'doughnutChart' && delta.distance < size.shortestSide / 4) {
+      return null;
+    }
     var remaining =
         ((delta.direction + math.pi / 2) % (2 * math.pi)) /
         (2 * math.pi) *

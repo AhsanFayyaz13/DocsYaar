@@ -33,6 +33,25 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('Failed Office preview routes to Classic once', (tester) async {
+    var attempts = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'officeAvailable') return true;
+      if (call.method == 'openOffice') {
+        attempts++;
+        return false;
+      }
+      return null;
+    });
+    await home(tester, 390);
+    await tester.tap(find.text('Data Structures Assignment'));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(attempts, 1);
+    expect(tester.widget<SampleEditor>(find.byType(SampleEditor)).type, 'docx');
+    await tester.pumpWidget(const SizedBox());
+  });
+
   for (final ext in ['doc', 'xls', 'ppt']) {
     testWidgets(
       'Legacy $ext opens from share and recent files without a draft',

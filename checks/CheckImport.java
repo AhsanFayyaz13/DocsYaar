@@ -121,16 +121,32 @@ public class CheckImport {
         System.out.println("OpenDocument checks passed");
     }
 
+    static void attachment(byte[] input, String hint, String expected) throws IOException {
+        var digest = SafeSave.digest();
+        var stream = new java.security.DigestInputStream(new ByteArrayInputStream(input), digest);
+        var doc = OfficeImport.openAttachment(stream, hint, work.toFile());
+        if (!expected.equals(doc.type) || !Arrays.equals(digest.digest(), SafeSave.digest().digest(input)))
+            throw new AssertionError("Attachment routing or revision: " + hint + " -> " + expected);
+    }
+
     public static void main(String[] args) throws IOException {
         Files.createDirectories(work);
         verifySave();
         verifyOpenDocument();
+        attachment(new byte[]{(byte)0xff,(byte)0xfe,65,0}, "", "txt");
+        for (String part : List.of("word/vbaProject.bin", "xl/workbook.xml")) {
+            try {
+                OfficeImport.openAttachment(new ByteArrayInputStream(sample(part,10)), "txt", work.toFile());
+                throw new AssertionError("Accepted unsafe or ambiguous attachment");
+            } catch (IOException expected) { }
+        }
         for (String legacy : List.of("doc", "xls", "ppt")) {
             reject(new byte[1024],legacy);
             Path file = Path.of("results/legacy/probe." + legacy);
             if (!Files.exists(file)) continue;
             byte[] input = Files.readAllBytes(file);
             var detected = OfficeImport.open(new ByteArrayInputStream(input),"",work.toFile());
+            attachment(input, "pdf", legacy);
             if (!detected.type.equals(legacy) || !Arrays.equals(input, accept(input,legacy)))
                 throw new AssertionError("Legacy detection: " + legacy);
             reject(input,legacy.equals("doc") ? "ppt" : "doc");
@@ -165,16 +181,32 @@ public class CheckImport {
         reject(sample("xl/workbook.xml",10),"");
         reject(sample("word/header.xml",10),"csv");
         byte[] pdf = "%PDF-1.7\n%%EOF".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        attachment(pdf, "docx", "pdf");
+        attachment(pdf, "txt", "pdf");
         if (!Arrays.equals(pdf, accept(pdf, "pdf"))) throw new AssertionError("PDF changed");
         if (!OfficeImport.open(new ByteArrayInputStream(pdf),"",work.toFile()).type.equals("pdf"))
             throw new AssertionError("PDF detection");
         if (accept(Arrays.copyOf(pdf, 9*1024*1024), "pdf").length != 9*1024*1024)
             throw new AssertionError("File above previous limit rejected");
         reject("not a PDF".getBytes(), "pdf");
+        for (int size : new int[]{65535, 65536, 65537, OfficeImport.MAX_BYTES}) {
+            byte[] original = Arrays.copyOf(pdf, size);
+            original[size - 1] = 42;
+            var shortReads = new ByteArrayInputStream(original) {
+                @Override public synchronized int read(byte[] b, int off, int len) {
+                    return super.read(b, off, Math.min(len, 997));
+                }
+            };
+            if (!Arrays.equals(original, OfficeImport.read(shortReads, "pdf", work.toFile())))
+                throw new AssertionError("Lost bytes on partial reads: " + size);
+        }
+        System.out.println("Verified partial reads through 24 MiB");
         reject(Arrays.copyOf(pdf, OfficeImport.MAX_BYTES + 1), "pdf");
         for (String type : List.of("docx","xlsx","pptx")) {
             Path file = Path.of("docs_yaar/assets/sample." + type);
             byte[] input = Files.readAllBytes(file);
+            attachment(input, "txt", type);
+            attachment(input, type.equals("docx") ? "xlsx" : "docx", type);
             byte[] result = accept(input, type);
             var detected = OfficeImport.open(new ByteArrayInputStream(input),"",work.toFile());
             if (!type.equals(detected.type) || !Arrays.equals(result,detected.bytes))

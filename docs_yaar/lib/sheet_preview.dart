@@ -5,14 +5,49 @@ class PreviewBook extends SheetEditorController {
   final _views = Expando<_StyledSheet>();
   List<ChartSeriesData> charts = const [];
 
+  bool get hasIndicators {
+    final current = sheet;
+    return current is _StyledSheet &&
+        current.rules.any((r) => r.indicators != null);
+  }
+
+  @override
+  String cellDisplayText(SmlCell cell) {
+    if (cell is IndicatorCell &&
+        cell.hideValue &&
+        mode == OfficeInteractionMode.viewing) {
+      return '';
+    }
+    return super.cellDisplayText(cell);
+  }
+
   Future<void> preparePreview(Uint8List input) async {
     final metadata = await _previewData(input);
     charts = metadata.charts;
     for (final sheet in workbook.sheets) {
       final rules = metadata.rules[sheet.name];
+      _views[sheet] = null;
       if (rules != null && rules.isNotEmpty) {
         _views[sheet] = _StyledSheet(sheet, rules);
       }
+    }
+  }
+
+  @override
+  void setMode(OfficeInteractionMode mode) {
+    if (mode == OfficeInteractionMode.viewing) _invalidate();
+    super.setMode(mode);
+  }
+
+  @override
+  void recalculateWorkbook() {
+    _invalidate();
+    super.recalculateWorkbook();
+  }
+
+  void _invalidate() {
+    for (final sheet in workbook.sheets) {
+      _views[sheet]?.invalidate();
     }
   }
 
@@ -52,6 +87,34 @@ class _StyledSheet extends SmlWorksheet {
         headerFooter: s.headerFooter,
       );
   final List<_Rule> rules;
+  final _cache = <List<SmlRange>, _Distribution?>{};
+  int _remaining = 500000;
+
+  void invalidate() {
+    _cache.clear();
+    _remaining = 500000;
+  }
+
+  _Distribution? _distribution(List<SmlRange> ranges) =>
+      _cache.putIfAbsent(ranges, () {
+        final numbers = <double>[];
+        var mean = 0.0;
+        for (final cell in allCells) {
+          _remaining -= ranges.length;
+          if (_remaining < 0) return null;
+          final v = cell.value;
+          if (v is! num ||
+              !v.isFinite ||
+              !ranges.any((range) => range.containsRef(cell.ref))) {
+            continue;
+          }
+          numbers.add(v.toDouble());
+          mean += (v - mean) / numbers.length;
+        }
+        if (numbers.isEmpty) return null;
+        numbers.sort();
+        return _Distribution(numbers, mean);
+      });
 
   @override
   SmlCell cell(SmlCellRef ref) => cellOrNull(ref) ?? SmlCell(ref: ref);
@@ -61,30 +124,76 @@ class _StyledSheet extends SmlWorksheet {
     final source = super.cellOrNull(ref);
     if (source == null || source.value == null) return source;
     String? fill, ink;
+    PreviewBar? bar;
+    PreviewIcon? icon;
+    var hide = false;
+    var scaled = false;
     bool? bold;
     for (final rule in rules) {
-      if (!rule.applies(source, super.cellOrNull)) continue;
+      if (rule.indicators != null ||
+          rule.stops != null ||
+          rule.rank != null ||
+          rule.average != null) {
+        final value = source.value;
+        if (value is! num ||
+            !value.isFinite ||
+            !rule.ranges.any((r) => r.containsRef(ref))) {
+          continue;
+        }
+        final data = _distribution(rule.ranges);
+        if (data == null) continue;
+        final n = value.toDouble();
+        if (rule.indicators case final visual?) {
+          if (visual.rgb != null) {
+            if (bar != null) continue;
+            bar = visual.bar(data, n);
+            if (bar == null) continue;
+          } else {
+            if (icon != null) continue;
+            icon = visual.icon(data, n);
+            if (icon == null) continue;
+          }
+          hide |= visual.hide;
+        } else if (rule.stops != null) {
+          final color = _scaleFill(rule.stops!, data, n);
+          if (color == null) continue;
+          if (fill == null) {
+            fill = color;
+            scaled = true;
+          }
+        } else if (rule.rank case final rank?) {
+          if (!data.ranked(n, rank.count, rank.percent, rank.bottom)) continue;
+        } else {
+          final average = rule.average!;
+          if (!data.mean.isFinite ||
+              (n == data.mean
+                  ? !average.equal
+                  : (n > data.mean) != average.above)) {
+            continue;
+          }
+        }
+      } else if (!rule.applies(source, super.cellOrNull)) {
+        continue;
+      }
       fill ??= rule.style.fill;
       ink ??= rule.style.ink;
       bold ??= rule.style.bold;
       if (rule.stop) break;
     }
-    if (fill == null && ink == null && bold == null) return source;
-    return SmlCell(
-      ref: source.ref,
-      type: source.type,
-      value: source.value,
-      formula: source.formula,
-      styleIndex: source.styleIndex,
-      horizontalAlign: source.horizontalAlign,
-      fillRgb: fill ?? source.fillRgb,
-      fontRgb: ink ?? source.fontRgb,
-      fontBold: bold ?? source.fontBold,
-      fontSize: source.fontSize,
-      borderRgb: source.borderRgb,
-      borderWidth: source.borderWidth,
-      locked: source.locked,
-    );
+    if (bar == null &&
+        icon == null &&
+        fill == null &&
+        ink == null &&
+        bold == null) {
+      return source;
+    }
+    if (scaled &&
+        ink == null &&
+        (source.fontRgb.isEmpty || source.fontRgb == '000000')) {
+      final background = Color(0xff000000 | int.parse(fill!, radix: 16));
+      ink = background.computeLuminance() < .18 ? 'FFFFFF' : '000000';
+    }
+    return IndicatorCell(source, bar, icon, hide, fill, ink, bold);
   }
 }
 
@@ -96,7 +205,14 @@ final _comparison = RegExp(
   r'^=?\s*(\$?)([A-Za-z]{1,3})(\$?)([1-9]\d{0,6})\s*(<=|>=|<>|=|<|>)\s*([+-]?(?:\d+\.?\d*|\.\d+))$',
 );
 
+typedef _Rank = ({int count, bool percent, bool bottom});
+typedef _Average = ({bool above, bool equal});
+
 class _Rule {
+  final List<_ScaleStop>? stops;
+  final _Indicators? indicators;
+  final _Rank? rank;
+  final _Average? average;
   _Rule(
     this.ranges,
     this.style,
@@ -105,8 +221,12 @@ class _Rule {
     this.op,
     this.text,
     this.bounds,
-    this.reference,
-  );
+    this.reference, {
+    this.indicators,
+    this.stops,
+    this.rank,
+    this.average,
+  });
   final List<SmlRange> ranges;
   final _Style style;
   final int priority;
@@ -192,17 +312,18 @@ Future<_Metadata> _previewData(Uint8List bytes) => Isolate.run(() {
     final dxfs = read('xl/styles.xml')
         ?.firstChild('dxfs')
         ?.childrenNamed('dxf');
-    if (dxfs != null && dxfs.isNotEmpty) {
-      final theme = parts.contains('xl/theme/theme1.xml')
-          ? SmlStyleSheet.parseTheme(
-              utf8.decode(package.zip.read('xl/theme/theme1.xml')),
-            )
-          : <String>[];
-      final styles = dxfs.take(4096).map((d) => _style(d, theme)).toList();
-      for (final entry in _sheetPaths(read).entries) {
-        final root = read(entry.value);
-        if (root != null) rules[entry.key] = _rules(root, styles);
-      }
+    final theme = parts.contains('xl/theme/theme1.xml')
+        ? SmlStyleSheet.parseTheme(
+            utf8.decode(package.zip.read('xl/theme/theme1.xml')),
+          )
+        : <String>[];
+    final styles = (dxfs ?? <XmlElement>[])
+        .take(4096)
+        .map((d) => _style(d, theme))
+        .toList();
+    for (final entry in _sheetPaths(read).entries) {
+      final root = read(entry.value);
+      if (root != null) rules[entry.key] = _rules(root, styles, theme);
     }
   } on Exception {
     /* Keep any previews already read. */
@@ -230,20 +351,21 @@ Map<String, String> _sheetPaths(XmlElement? Function(String) read) {
   return result;
 }
 
-_Style _style(XmlElement d, List<String> theme) {
-  String? rgb(XmlElement? color) {
-    if (color == null) return null;
-    final value = SmlStyleSheet.resolveColor(
-      rgb: color.getAttribute('rgb'),
-      theme: color.getAttribute('theme'),
-      indexed: color.getAttribute('indexed'),
-      themeColors: theme,
-    );
-    if (!_rgb.hasMatch(value)) return null;
-    final tint = double.tryParse(color.getAttribute('tint') ?? '');
-    return tint != null && tint.abs() <= 1 ? _tint(value, tint) : value;
-  }
+String? _previewRgb(XmlElement? color, List<String> theme) {
+  if (color == null) return null;
+  final value = SmlStyleSheet.resolveColor(
+    rgb: color.getAttribute('rgb'),
+    theme: color.getAttribute('theme'),
+    indexed: color.getAttribute('indexed'),
+    themeColors: theme,
+  );
+  if (!_rgb.hasMatch(value)) return null;
+  final tint = double.tryParse(color.getAttribute('tint') ?? '');
+  return tint != null && tint.abs() <= 1 ? _tint(value, tint) : value;
+}
 
+_Style _style(XmlElement d, List<String> theme) {
+  String? rgb(XmlElement? color) => _previewRgb(color, theme);
   final pattern = d.firstChild('fill')?.firstChild('patternFill');
   final font = d.firstChild('font');
   final bold = font?.firstChild('b');
@@ -258,7 +380,7 @@ _Style _style(XmlElement d, List<String> theme) {
   );
 }
 
-List<_Rule> _rules(XmlElement root, List<_Style> styles) {
+List<_Rule> _rules(XmlElement root, List<_Style> styles, List<String> theme) {
   final rules = <_Rule>[];
   for (final group in root.childrenNamed('conditionalFormatting')) {
     final refs = (group.getAttribute('sqref') ?? '').trim().split(
@@ -275,16 +397,44 @@ List<_Rule> _rules(XmlElement root, List<_Style> styles) {
     }
     if (ranges.isEmpty) continue;
     for (final rule in group.childrenNamed('cfRule')) {
-      final id = int.tryParse(rule.getAttribute('dxfId') ?? '');
-      if (id == null || id < 0 || id >= styles.length) continue;
       final type = rule.getAttribute('type') ?? '';
+      final stops = type == 'colorScale' ? _scaleStops(rule, theme) : null;
+      final indicators = type == 'dataBar' || type == 'iconSet'
+          ? _Indicators.parse(rule, type, theme)
+          : null;
+      final id = int.tryParse(rule.getAttribute('dxfId') ?? '');
+      if (stops == null &&
+          indicators == null &&
+          (id == null || id < 0 || id >= styles.length)) {
+        continue;
+      }
+      final style = stops == null && indicators == null
+          ? styles[id!]
+          : (fill: null, ink: null, bold: null);
+      bool flag(String key) =>
+          const {'true', '1'}.contains(rule.getAttribute(key));
+      _Rank? rank;
+      _Average? average;
       final text = (rule.getAttribute('text') ?? '').toLowerCase();
       _Reference? reference;
       var op = type == 'cellIs'
           ? rule.getAttribute('operator') ?? 'equal'
           : type;
       final bounds = <double>[];
-      if (type == 'expression') {
+      if (type == 'top10') {
+        final n = int.tryParse(rule.getAttribute('rank') ?? '');
+        if (n == null || n < 1 || n > (flag('percent') ? 100 : 1000)) continue;
+        rank = (count: n, percent: flag('percent'), bottom: flag('bottom'));
+      } else if (type == 'aboveAverage') {
+        if ((rule.getAttribute('stdDev') ?? '0') != '0') continue;
+        average = (
+          above: !const {
+            'false',
+            '0',
+          }.contains(rule.getAttribute('aboveAverage')),
+          equal: flag('equalAverage'),
+        );
+      } else if (type == 'expression') {
         // Accept one A1 comparison only. Never run arbitrary workbook formulas.
         final formula = rule.firstChild('formula')?.text.trim();
         if (formula == null || formula.length > 96 || ranges.length != 1) {
@@ -320,19 +470,23 @@ List<_Rule> _rules(XmlElement root, List<_Style> styles) {
           if (n != null && n.isFinite) bounds.add(n);
         }
         if (bounds.length != formulas.length || bounds.isEmpty) continue;
-      } else if (text.isEmpty) {
+      } else if (text.isEmpty && stops == null && indicators == null) {
         continue;
       }
       rules.add(
         _Rule(
           ranges,
-          styles[id],
+          style,
           int.tryParse(rule.getAttribute('priority') ?? '') ?? 65536,
           const {'true', '1'}.contains(rule.getAttribute('stopIfTrue')),
           op,
           text,
           bounds,
           reference,
+          indicators: indicators,
+          stops: stops,
+          rank: rank,
+          average: average,
         ),
       );
       if (rules.length > 256) return [];

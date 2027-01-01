@@ -24,6 +24,7 @@ part 'reader.dart';
 part 'toolbar.dart';
 part 'sheet_tools.dart';
 part 'series_graph.dart';
+part 'indicator_painter.dart';
 part 'pdf_reader.dart';
 part 'text_reader.dart';
 part 'language.dart';

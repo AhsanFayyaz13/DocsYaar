@@ -6,6 +6,24 @@ const textFormats = {'csv', 'tsv', 'txt', ...openDocumentFormats};
 bool isPlainPreview(String type) => const {'txt', 'odt', 'odp'}.contains(type);
 
 String _decode(Uint8List bytes) {
+  // UTF-32 LE shares the first two bytes of the UTF-16 LE marker.
+  if (bytes.length >= 4) {
+    final data = ByteData.sublistView(bytes);
+    final bom = data.getUint32(0);
+    if (bom == 0xfffe0000 || bom == 0x0000feff) {
+      if (bytes.length % 4 != 0) throw const FormatException('Invalid UTF-32');
+      final order = bom == 0xfffe0000 ? Endian.little : Endian.big;
+      final text = StringBuffer();
+      for (var i = 4; i < bytes.length; i += 4) {
+        final scalar = data.getUint32(i, order);
+        if (scalar > 0x10ffff || (scalar >= 0xd800 && scalar <= 0xdfff)) {
+          throw const FormatException('Invalid UTF-32');
+        }
+        text.writeCharCode(scalar);
+      }
+      return text.toString();
+    }
+  }
   if (bytes.length >= 2 &&
       (bytes[0] == 255 && bytes[1] == 254 ||
           bytes[0] == 254 && bytes[1] == 255)) {

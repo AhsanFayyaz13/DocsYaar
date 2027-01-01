@@ -15,6 +15,20 @@ export function readingContent(xml) {
   }
   const segmenter = typeof Intl.Segmenter === 'function'
     ? new Intl.Segmenter(undefined, {granularity:'grapheme'}) : null
+  const highlights = {
+    black:'000000', blue:'0000ff', cyan:'00ffff', green:'00ff00', magenta:'ff00ff',
+    red:'ff0000', yellow:'ffff00', white:'ffffff', darkBlue:'000080',
+    darkCyan:'008080', darkGreen:'008000', darkMagenta:'800080', darkRed:'800000',
+    darkYellow:'808000', darkGray:'808080', lightGray:'c0c0c0',
+  }
+  const rgb = value => /^[a-f0-9]{6}$/i.test(value) ? value : null
+  const shading = props => rgb(attr(props?.getElementsByTagNameNS(ns,'shd')[0],'fill'))
+  function background(el, fill) {
+    if (!fill) return
+    el.style.backgroundColor = '#' + fill
+    const [r,g,b] = [0,2,4].map(i => parseInt(fill.slice(i,i+2),16))
+    el.style.color = (299*r + 587*g + 114*b) < 135000 ? '#fff' : '#172726'
+  }
   const containers = new Map()
   function destination(para) {
     const cell = para.closest('tc')
@@ -34,6 +48,7 @@ export function readingContent(xml) {
       for (const item of row.children) {
         if (item.localName !== 'tc') continue
         const td = tr.insertCell()
+        if (item.firstElementChild?.localName === 'tcPr') background(td,shading(item.firstElementChild))
         const span = Number(val(item.firstElementChild,'gridSpan'))
         if (span > 1 && span <= 256) td.colSpan = span
         containers.set(item,td)
@@ -66,7 +81,10 @@ export function readingContent(xml) {
     if (++count > 40000) throw Error('Preview too large')
     if (para.closest('del, moveFrom, txbxContent')) continue
     const p = document.createElement('p')
-    p.dir = 'auto'
+    const paraProps = para.firstElementChild?.localName === 'pPr' ? para.firstElementChild : null
+    p.dir = enabled(paraProps,'bidi') ? 'rtl' : 'auto'
+    const align = val(paraProps,'jc')
+    if (['left','right','center','both','start','end'].includes(align)) p.style.textAlign = align === 'both' ? 'justify' : align
     const style = val(para,'pStyle') || ''
     if (/^(Title|Heading[1-6])$/i.test(style)) p.className = 'heading'
     const runs = []
@@ -102,17 +120,31 @@ export function readingContent(xml) {
       writeText(span,value)
       if (enabled(props,'b') || enabled(props,'bCs')) span.style.fontWeight = 'bold'
       if (enabled(props,'i') || enabled(props,'iCs')) span.style.fontStyle = 'italic'
-      if (enabled(props,'u')) span.style.textDecoration = 'underline'
+      const lines = []
+      const underline = val(props,'u')
+      if (enabled(props,'u')) lines.push('underline')
+      if (enabled(props,'strike') || enabled(props,'dstrike')) lines.push('line-through')
+      if (lines.length) span.style.textDecorationLine = lines.join(' ')
+      if (['double','dotted','dashed','wave'].includes(underline))
+        span.style.textDecorationStyle = underline === 'wave' ? 'wavy' : underline
+      if (enabled(props,'caps')) span.style.textTransform = 'uppercase'
+      if (enabled(props,'smallCaps')) span.style.fontVariantCaps = 'small-caps'
+      const vertical = val(props,'vertAlign')
+      if (vertical === 'superscript' || vertical === 'subscript') {
+        span.style.verticalAlign = vertical === 'superscript' ? 'super' : 'sub'
+        span.style.fontSize = '.78em'
+      }
       const color = val(props,'color')
-      const fill = attr(props?.getElementsByTagNameNS(ns,'shd')[0],'fill')
-      if (/^[a-f0-9]{6}$/i.test(fill)) span.style.backgroundColor = '#' + fill
+      const fill = rgb(highlights[val(props,'highlight')]) || shading(props)
+      background(span,fill)
+
       if (/^[a-f0-9]{6}$/i.test(color)) {
         span.style.color = '#' + color
         if (!span.style.backgroundColor && [0,2,4].every(j => parseInt(color.slice(j,j+2),16)>180))
           span.style.backgroundColor = '#243b3a'
       }
       const size = Number(val(props,'sz'))
-      if (size > 0) span.style.fontSize = Math.min(2.2,Math.max(.85,size/24))+'em'
+      if (size > 0 && !span.style.verticalAlign) span.style.fontSize = Math.min(2.2,Math.max(.85,size/24))+'em'
       p.append(span)
     })
     destination(para).append(p)

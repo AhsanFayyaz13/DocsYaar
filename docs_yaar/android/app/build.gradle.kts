@@ -12,6 +12,12 @@ android {
         // This viewer already requires WebAssembly for offline conversion.
         // Exclude Internet Explorer fallbacks, retaining all fonts and wasm.
         androidResources.ignoreAssetsPatterns.add("*_ie.js")
+        // Slide templates are compiled to theme*/theme.bin. Keep those runtime
+        // files and omit only the original authoring decks from the APK.
+        val themeSources = officeAssets.resolve("office/vendor/sdkjs/slide/themes/src")
+        themeSources.listFiles()?.filter { it.isFile && it.extension == "pptx" }?.forEach {
+            androidResources.ignoreAssetsPatterns.add(it.name)
+        }
     }
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion

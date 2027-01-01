@@ -29,6 +29,35 @@ void main() {
     expect(parseText(utf8.encode('A\tB\t'), 'tsv').rows.single, ['A', 'B', '']);
     expect(parseText(utf8.encode('Line 1\n\nLine 2'), 'txt').rows.length, 3);
   });
+  test('UTF-32 with a BOM preserves Urdu, emoji and table separators', () {
+    for (final order in [Endian.little, Endian.big]) {
+      for (final type in ['txt', 'csv', 'tsv']) {
+        final separator = type == 'tsv' ? '\t' : ',';
+        final value = 'نام$separator🙂';
+        final codes = [0xfeff, ...value.runes];
+        final data = ByteData(4 * codes.length);
+        for (final (i, code) in codes.indexed) {
+          data.setUint32(i * 4, code, order);
+        }
+        expect(
+          parseText(data.buffer.asUint8List(), type).rows.single,
+          type == 'txt' ? [value] : ['نام', '🙂'],
+        );
+      }
+    }
+  });
+  test('Reject truncated and invalid UTF-32 scalars', () {
+    for (final bytes in [
+      [0, 0, 254, 255, 1],
+      [0, 0, 254, 255, 0, 0, 216, 0],
+      [255, 254, 0, 0, 0, 0, 17, 0],
+    ]) {
+      expect(
+        () => parseText(Uint8List.fromList(bytes), 'txt'),
+        throwsFormatException,
+      );
+    }
+  });
   test('UTF-16 LE and BE with BOM', () {
     for (final order in [Endian.little, Endian.big]) {
       final units = '\ufeffنام,🙂'.codeUnits;

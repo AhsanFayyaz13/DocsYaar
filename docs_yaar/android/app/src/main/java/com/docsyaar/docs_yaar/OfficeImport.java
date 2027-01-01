@@ -121,7 +121,46 @@ public final class OfficeImport {
         return kind;
     }
 
+    // Keep unknown-length streams bounded without doubling a growing backing array.
+    private static byte[] readRaw(InputStream input) throws IOException {
+        final int blockSize = 64 * 1024;
+        List<byte[]> blocks = new ArrayList<>();
+        int size = 0;
+        while (size < MAX_BYTES) {
+            byte[] block = new byte[blockSize];
+            int used = 0;
+            while (used < block.length) {
+                int n = input.read(block, used, block.length - used);
+                if (n == -1) break;
+                used += n;
+            }
+            if (used > 0) blocks.add(block);
+            size += used;
+            if (used < blockSize) break;
+        }
+        check(size < MAX_BYTES || input.read() == -1, "File exceeds 24 MiB.");
+        check(size > 0, "Empty file.");
+        if (size == blockSize) return blocks.get(0);
+        byte[] raw = new byte[size];
+        int offset = 0;
+        for (byte[] block : blocks) {
+            int count = Math.min(blockSize, size - offset);
+            System.arraycopy(block, 0, raw, offset, count);
+            offset += count;
+        }
+        return raw;
+    }
+
     public static Document open(InputStream source, String type, File cache) throws IOException {
+        return open(source, type, cache, false);
+    }
+
+    // Provider metadata is advisory. Keep draft and export validation strict.
+    public static Document openAttachment(InputStream source, String hint, File cache) throws IOException {
+        return open(source, hint, cache, true);
+    }
+
+    private static Document open(InputStream source, String type, File cache, boolean attachment) throws IOException {
         BufferedInputStream input = new BufferedInputStream(source);
         input.mark(8);
         boolean pdfHeader = input.read() == '%' && input.read() == 'P' && input.read() == 'D'
@@ -132,18 +171,19 @@ public final class OfficeImport {
         input.reset();
         boolean compound = input.read() == 0xd0 && input.read() == 0xcf;
         input.reset();
+        if (attachment && (zipHeader || pdfHeader || compound)) type = "";
         if (type.isEmpty() && pdfHeader) type = "pdf";
+        if (attachment && type.isEmpty() && !zipHeader && !compound) {
+            int a = input.read(), b = input.read(), c = input.read(), d = input.read();
+            input.reset();
+            if ((a == 0xef && b == 0xbb && c == 0xbf)
+                    || (a == 0xff && b == 0xfe) || (a == 0xfe && b == 0xff)
+                    || (a == 0 && b == 0 && c == 0xfe && d == 0xff)) type = "txt";
+        }
         if (legacy(type) || compound || "pdf".equals(type) || Arrays.asList("csv","tsv","txt").contains(type)) {
             check(!zipHeader && pdfHeader == type.equals("pdf"), "File contents do not match the document type.");
-            ByteArrayOutputStream data = new ByteArrayOutputStream();
-            byte[] chunk = new byte[16384];
-            for (int count; (count = input.read(chunk)) != -1;) {
-                check(count <= MAX_BYTES - data.size(), "File exceeds 24 MiB.");
-                data.write(chunk, 0, count);
-            }
-            check(data.size() > 0, "Empty file.");
-            check(!pdfHeader || data.size() >= 8, "Invalid PDF header.");
-            byte[] raw = data.toByteArray();
+            byte[] raw = readRaw(input);
+            check(!pdfHeader || raw.length >= 8, "Invalid PDF header.");
             if (compound || legacy(type)) {
                 String detected = legacyType(raw);
                 check(type.isEmpty() || type.equals(detected), "Legacy file type mismatch.");

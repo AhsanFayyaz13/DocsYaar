@@ -9,7 +9,10 @@ import 'package:quds_office_editor/quds_office_editor.dart';
 part 'office_export.dart';
 part 'office_colors.dart';
 part 'sheet_preview.dart';
+part 'sheet_distribution.dart';
+part 'sheet_indicators.dart';
 part 'chart_data.dart';
+part 'viewer_workbook.dart';
 
 // Scoped to the trusted sample harness. Quds flattens paragraphs on import.
 // Compare against its own initial export so an actual edit always wins.

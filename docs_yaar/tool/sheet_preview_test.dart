@@ -49,9 +49,30 @@ void main() {
       await tester.tap(find.byTooltip('Show graph'));
       await tester.pumpAndSettle();
       expect(find.textContaining('North'), findsOneWidget);
+      expect(
+        find.textContaining('45.7%'),
+        kind == 'lineChart' ? findsNothing : findsOneWidget,
+      );
       await tester.tap(find.byTooltip('Next').last);
       await tester.pumpAndSettle();
       expect(find.textContaining('South'), findsOneWidget);
+      if (kind != 'lineChart') {
+        expect(find.textContaining('16.7%'), findsOneWidget);
+      }
+      final graph = find.byKey(const ValueKey('series-plot'));
+      if (kind == 'doughnutChart') {
+        await tester.tapAt(tester.getCenter(graph) + const Offset(3, 0));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('South'), findsOneWidget);
+      } else if (kind == 'lineChart') {
+        final rect = tester.getRect(graph);
+        await tester.dragFrom(
+          rect.centerLeft + const Offset(5, 0),
+          Offset(rect.width - 10, 0),
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('West'), findsOneWidget);
+      }
       expect(book.commands.canUndo, isFalse);
       await tester.pumpWidget(const SizedBox());
     });

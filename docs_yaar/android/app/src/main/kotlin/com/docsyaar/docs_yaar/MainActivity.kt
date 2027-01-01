@@ -267,7 +267,7 @@ class MainActivity : FlutterActivity() {
         checkMemory(size?.takeIf { it > 0 } ?: OfficeImport.MAX_BYTES.toLong())
         val revision = SafeSave.digest()
         val document = contentResolver.openInputStream(uri)?.use {
-            OfficeImport.open(java.security.DigestInputStream(it, revision), hint, cacheDir)
+            OfficeImport.openAttachment(java.security.DigestInputStream(it, revision), hint, cacheDir)
         } ?: throw IOException("Cannot read this document.")
         checkMemory(document.bytes.size.toLong())
         return mapOf("rowNumbers" to document.rowNumbers, "headings" to document.headings, "revision" to revision.digest(), "name" to name.ifBlank { "Document.${document.type}" }, "type" to document.type, "source" to uri.toString(), "bytes" to document.bytes)

@@ -22,6 +22,7 @@ public class OfficeActivity extends Activity {
   volatile byte[] revision;
   String key;
   boolean replaced;
+  boolean previewingDraft;
   WebView web;
   File staged;
   AtomicFile draft;
@@ -62,12 +63,21 @@ public class OfficeActivity extends Activity {
     }else load(false);
   }
   void load(boolean resume){
+    previewingDraft=resume;
     io.execute(()->{
       try(InputStream in=resume?draft.openRead():replaced?getContentResolver().openInputStream(original):new FileInputStream(staged)){
         input=OfficeImport.read(in,EXT[index],getCacheDir());
         runOnUiThread(()->{if(!isDestroyed())launch();});
-      }catch(Exception e){runOnUiThread(()->{note("Could not open document");setResult(RESULT_CANCELED);finish();});}
+      }catch(Exception e){runOnUiThread(()->{previewFailure();});}
     });
+  }
+  void previewFailure(){
+    if(isFinishing()||isDestroyed())return;
+    // Never replace a recovery preview or a newly saved revision with the old input.
+    if(previewingDraft||replaced||OfficeImport.legacy(EXT[index])){
+      note(previewingDraft?"Cannot preview draft. Draft kept.":"Could not open document");
+    }else setResult(RESULT_CANCELED);
+    finish();
   }
   void note(String msg){Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}
   @Override protected void onSaveInstanceState(Bundle out){
@@ -162,11 +172,15 @@ public class OfficeActivity extends Activity {
   }
   public class Transfer {
     private boolean editing;
+    private boolean enteredEdit;
     @JavascriptInterface public boolean hasOriginal(){
       return !OfficeImport.legacy(EXT[index]) && original!=null && "content".equals(original.getScheme()) && revision!=null && revision.length==32;
     }
     @JavascriptInterface public String filename(){return title;}
-    @JavascriptInterface public synchronized void setEditing(boolean enabled){editing=enabled && !OfficeImport.legacy(EXT[index]);}
+    @JavascriptInterface public synchronized void setEditing(boolean enabled){
+      editing=enabled && !OfficeImport.legacy(EXT[index]);
+      enteredEdit|=editing;
+    }
     ByteArrayOutputStream buffer=new ByteArrayOutputStream();
     @JavascriptInterface public synchronized boolean chunk(int offset,String data){
       if(offset==0)buffer.reset();
@@ -211,6 +225,10 @@ public class OfficeActivity extends Activity {
         .setPositiveButton("Leave",(d,i)->OfficeActivity.this.finish()).show());
     }
     @JavascriptInterface public void close(){runOnUiThread(OfficeActivity.this::onBackPressed);}
+    @JavascriptInterface public synchronized void previewFailed(){
+      if(enteredEdit)return;
+      runOnUiThread(OfficeActivity.this::previewFailure);
+    }
     @JavascriptInterface public void exitEditor(){runOnUiThread(OfficeActivity.this::finish);}
   }
   WebResourceResponse serve(Uri uri){

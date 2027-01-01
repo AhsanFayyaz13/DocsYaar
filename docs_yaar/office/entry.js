@@ -4,7 +4,6 @@ const type=location.hash.slice(1)
 const legacy=['doc','xls','ppt'].includes(type)
 const status=document.querySelector('#status'), button=document.querySelector('#save')
 const show=msg=>status.textContent=msg
-const fail=e=>{console.error(e.message);show('Error opening file')}
 function bindPinch(w,api){
  let span=0
  const capture={capture:true,passive:false}
@@ -68,9 +67,97 @@ function changed(){
 document.querySelector('#close').onclick=()=>Office.close()
 const read = document.querySelector('#read')
 const paper = document.querySelector('#paper')
+// Search paragraph text so a match can cross Word run/style boundaries.
+const tools = document.querySelector('#reading-tools')
+const query = document.querySelector('#find')
+const counter = document.querySelector('#matches')
+const prev = document.querySelector('#previous')
+const next = document.querySelector('#next')
+const larger = document.querySelector('#larger')
+const smaller = document.querySelector('#smaller')
+let matches = [], selected = 0, fontSize = 18, searchTimer
+function chooseMatch(step) {
+  paper.querySelector('.found')?.classList.remove('found')
+  CSS.highlights?.delete('current')
+  prev.disabled = next.disabled = matches.length < 2
+  if (!matches.length) {
+    counter.textContent = query.value.trim() ? '0 / 0' : ''
+    return
+  }
+  selected = (selected + step + matches.length) % matches.length
+  counter.textContent = (selected+1)+' / '+matches.length+(matches.length===1000?'+':'')
+  const {p,start,end} = matches[selected]
+  p.classList.add('found')
+  const range = new Range()
+  const walker = document.createTreeWalker(p,NodeFilter.SHOW_TEXT)
+  let offset = 0, started = false
+  for (let node; (node=walker.nextNode());) {
+    const limit = offset + node.length
+    if (!started && limit > start) {
+      range.setStart(node,start-offset)
+      started = true
+    }
+    if (limit >= end) {
+      range.setEnd(node,end-offset)
+      break
+    }
+    offset = limit
+  }
+  if (CSS.highlights && window.Highlight) CSS.highlights.set('current',new Highlight(range))
+  const rect = range.getBoundingClientRect()
+  const box = paper.getBoundingClientRect()
+  paper.scrollTop += rect.top - box.top - box.height/2
+  const grid = p.closest('.grid')
+  if (grid) grid.scrollLeft += rect.left - grid.getBoundingClientRect().left - grid.clientWidth/2
+}
+function findText() {
+  clearTimeout(searchTimer)
+  selected = 0
+  matches = []
+  const value = query.value.trim()
+  if (value) {
+    const pattern = new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'giu')
+    outer: for (const p of paper.querySelectorAll('p')) {
+      for (const m of p.textContent.matchAll(pattern)) {
+        matches.push({p,start:m.index,end:m.index+m[0].length})
+        if (matches.length === 1000) break outer
+      }
+    }
+  }
+  chooseMatch(0)
+  searchTimer = null
+}
+query.oninput = () => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(findText,140)
+}
+query.onkeydown = e => {
+  if (e.key === 'Enter') {
+    e.preventDefault()
+    if (searchTimer) findText()
+    else chooseMatch(e.shiftKey ? -1 : 1)
+  }
+  if (e.key === 'Escape') { query.value = ''; findText() }
+}
+prev.onclick = () => searchTimer ? findText() : chooseMatch(-1)
+next.onclick = () => searchTimer ? findText() : chooseMatch(1)
+function resizeText(delta) {
+  const anchor = paper.querySelector('.found') || document.elementFromPoint(paper.clientWidth/2,paper.getBoundingClientRect().top+24)?.closest('p')
+  const before = anchor?.getBoundingClientRect().top
+  fontSize = Math.min(30,Math.max(14,fontSize + delta))
+  paper.style.fontSize = fontSize+'px'
+  smaller.disabled = fontSize <= 14
+  larger.disabled = fontSize >= 30
+  if (anchor) paper.scrollTop += anchor.getBoundingClientRect().top - before
+}
+smaller.onclick = () => resizeText(-2)
+larger.onclick = () => resizeText(2)
 let readToken = 0
 function closeReading(){
  ++readToken
+ tools.hidden = true
+ query.value = ''
+ findText()
  paper.hidden = true
  paper.replaceChildren()
  document.querySelector('#host').inert = !ready
@@ -96,6 +183,7 @@ read.onclick = async () => {
    const xml = await response.text()
    if (token !== readToken) return
    paper.replaceChildren(readingContent(xml))
+   tools.hidden = false
    paper.scrollTop = 0
    paper.focus()
  } catch {
@@ -125,6 +213,15 @@ async function openMode(edit){
  toggle.hidden=legacy
  read.hidden=true
  const token=++session
+ const fail=e=>{
+  if(token!==session)return
+  console.error(e?.message||'Viewer error')
+  show('Error opening file')
+  if(token===1&&!legacy&&!edit&&!ready&&!dirty){
+   ++session // Ignore duplicate errors and late ready callbacks.
+   Office.previewFailed()
+  }
+ }
  ready=false
  const host=document.querySelector('#host')
  host.inert=true
