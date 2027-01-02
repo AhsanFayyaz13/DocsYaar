@@ -8,6 +8,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  test('wide table fit is lower than the old 45 percent minimum', () {
+    final zoom = fitTextTableZoom(
+      availableWidth: 360,
+      columns: 256,
+      columnWidth: 128,
+      gutterWidth: 44,
+    );
+    expect(zoom, inInclusiveRange(.01, .02));
+    expect(zoom, lessThan(.45));
+  });
   test('CSV preserves raw text, escaped quotes, blank fields and multiline records', () {
     final t = parseText(
       utf8.encode(
@@ -135,7 +145,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(
           find.text(
-            openDocumentFormats.contains(type)
+            textPreviewFormats.contains(type)
                 ? 'Read only · Text preview'
                 : 'Read only',
           ),
@@ -157,12 +167,20 @@ void main() {
         }
         expect(find.text('Edit'), findsNothing);
         expect(calls, isNot(contains('openOffice')));
-        if (isPlainPreview(type) || openDocumentFormats.contains(type)) {
-          expect(find.text('Save as Excel'), findsNothing);
-        } else {
-          expect(find.text('Save as Excel'), findsOneWidget);
-        }
+        expect(find.text('Save as Excel'), findsNothing);
         if (type == 'csv') {
+          final a = await tester.startGesture(const Offset(100, 240));
+          final b = await tester.startGesture(const Offset(200, 240));
+          await b.moveTo(const Offset(300, 240));
+          await tester.pump();
+          await a.up();
+          await b.up();
+          expect(find.text('200%'), findsOneWidget);
+          await tester.tap(find.byTooltip('Fit width'));
+          await tester.pumpAndSettle();
+          expect(find.text('100%'), findsOneWidget);
+          await tester.tap(find.byTooltip('View as'));
+          await tester.pumpAndSettle();
           await tester.tap(find.text('Save as Excel'));
           await tester.pumpAndSettle();
           await tester.tap(find.text('Save a copy'));

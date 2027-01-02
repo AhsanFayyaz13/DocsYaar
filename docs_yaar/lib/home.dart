@@ -70,6 +70,7 @@ class _HomeState extends State<_Home> {
   final query = TextEditingController();
   int tab = 0;
   bool loading = true;
+  MaterialPageRoute<void>? preview;
   bool searching = false;
   bool officeAvailable = false;
   bool useOffice = true;
@@ -80,7 +81,12 @@ class _HomeState extends State<_Home> {
     super.initState();
     _storage.setMethodCallHandler((call) async {
       if (call.method == 'incoming') {
-        if (loading) {
+        final active = preview;
+        if (active != null && active.isCurrent) {
+          // open() drains the pending URI when the read-only route returns.
+          // Never dismiss an editor, export dialog or another route above it.
+          active.navigator!.pop();
+        } else if (loading) {
           notice(context.tr('Return to Home to open the incoming file.'));
         } else {
           await receive();
@@ -133,6 +139,16 @@ class _HomeState extends State<_Home> {
     }
   }
 
+  Future<void> showPreview(Widget page) async {
+    final route = MaterialPageRoute<void>(builder: (_) => page);
+    preview = route;
+    try {
+      await Navigator.push(context, route);
+    } finally {
+      preview = null;
+    }
+  }
+
   Future<void> receive() async {
     if (!mounted || loading) return;
     final uri = await _storage.invokeMethod<String>('takeIncoming');
@@ -145,6 +161,7 @@ class _HomeState extends State<_Home> {
     await Future.wait(
       entries.map((entry) async {
         if (entry.type == 'pdf' ||
+            imageFormats.contains(entry.type) ||
             textFormats.contains(entry.type) ||
             legacyFormats.contains(entry.type)) {
           return;
@@ -242,10 +259,21 @@ class _HomeState extends State<_Home> {
         return persist();
       }
 
+      if (imageFormats.contains(entry.type)) {
+        await showPreview(_ImageReader(doc!));
+        return;
+      }
       if (textFormats.contains(entry.type)) {
-        await Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => _TextReader(doc!)),
+        await showPreview(_TextReader(doc!));
+        return;
+      }
+      if (entry.type == 'pdf') {
+        await showPreview(
+          PdfReader(
+            document: doc!,
+            initialPage: entry.position?['page'] ?? 0,
+            onPage: (page) => remember({'page': page}),
+          ),
         );
         return;
       }
@@ -256,7 +284,7 @@ class _HomeState extends State<_Home> {
             : 'This preview needs the offline Office viewer.'));
         return;
       }
-      if (officeAvailable && useOffice && entry.type != 'pdf') {
+      if (officeAvailable && useOffice) {
         final path = await _storage.invokeMethod<String>('draftDirectory');
         final classicDraft = !legacy &&
             path != null &&
@@ -297,18 +325,12 @@ class _HomeState extends State<_Home> {
       await Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => entry.type == 'pdf'
-              ? PdfReader(
-                  document: doc!,
-                  initialPage: entry.position?['page'] ?? 0,
-                  onPage: (page) => remember({'page': page}),
-                )
-              : SampleEditor(
-                  entry.type,
-                  document: doc,
-                  initialPosition: entry.position,
-                  onPosition: remember,
-                ),
+          builder: (_) => SampleEditor(
+            entry.type,
+            document: doc,
+            initialPosition: entry.position,
+            onPosition: remember,
+          ),
         ),
       );
       if (mounted) await refresh();
@@ -699,8 +721,8 @@ class _HomeState extends State<_Home> {
                                 '${e.type.toUpperCase()}   ·   ${e.draft ? context.tr("Draft saved") : switch (e.type) {
                                         "docx" => context.tr("Document"),
                                         "xlsx" => context.tr("Spreadsheet"),
-                                        "doc" || "xls" || "ppt" || "pdf" || "csv" || "tsv" || "txt" || "odt" || "ods" || "odp" => context.tr("Read only"),
-                                        _ => context.tr("Presentation"),
+                                        "pptx" => context.tr("Presentation"),
+                                        _ => context.tr("Read only"),
                                       }}',
                                 style: TextStyle(
                                   fontSize: 12,
@@ -794,7 +816,7 @@ class _OpenPanel extends StatelessWidget {
                       const SizedBox(height: 5),
                       Text(
                         context.tr(
-                          'DOCX, XLSX, PPTX, PDF, CSV, TSV, TXT, ODT, ODS, ODP, DOC, XLS, PPT\nUp to 24 MiB',
+                          'DOCX, XLSX, PPTX, PDF, CSV, TSV, TXT, RTF, ODT, ODS, ODP, DOC, XLS, PPT, JPG, PNG, WebP\nUp to 24 MiB',
                         ),
                         style: TextStyle(
                           color: const Color(0xffc0e3d8),

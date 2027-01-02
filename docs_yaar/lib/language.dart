@@ -162,8 +162,10 @@ const _urdu = {
   'Recently opened': 'حال ہی میں کھولی گئی فائلیں',
   'Open a file': 'فائل کھولیں',
   'Browse': 'فائل چنیں',
-  'DOCX, XLSX, PPTX, PDF, CSV, TSV, TXT, ODT, ODS, ODP, DOC, XLS, PPT\nUp to 24 MiB':
-      'DOCX, XLSX, PPTX, PDF, CSV, TSV, TXT, ODT, ODS, ODP, DOC, XLS, PPT\nزیادہ سے زیادہ ۲۴ ایم بی',
+  'DOCX, XLSX, PPTX, PDF, CSV, TSV, TXT, RTF, ODT, ODS, ODP, DOC, XLS, PPT, JPG, PNG, WebP\nUp to 24 MiB':
+      'DOCX, XLSX, PPTX, PDF, CSV, TSV, TXT, RTF, ODT, ODS, ODP, DOC, XLS, PPT, JPG, PNG, WebP\nزیادہ سے زیادہ ۲۴ ایم بی',
+  'Fit image': 'تصویر پوری دکھائیں',
+  'Cannot display this image.': 'یہ تصویر نہیں دکھائی جا سکتی۔',
   'Preview limit reached. Try a smaller file.': 'پیش نظارہ کے لیے چھوٹی فائل منتخب کریں۔',
   'Check the separators and quotes, or save as UTF-8.': 'کالم اور کوٹیشن چیک کریں یا فائل UTF-8 میں محفوظ کریں۔',
   'Text size': 'تحریر کا سائز',

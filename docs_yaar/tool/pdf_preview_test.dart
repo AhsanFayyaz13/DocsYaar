@@ -1,19 +1,17 @@
 import 'dart:io';
 
-import 'package:docs_yaar/main.dart' show ReaderThumbnail;
+import 'package:docs_yaar/main.dart' show ReaderThumbnail, openReaderPdf;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:quds_office_editor/quds_office_editor.dart';
 
 void main() {
   for (final path in ['step2/in.pdf', 'DocsYaar-Reading/Word-reference.pdf']) {
     testWidgets('Load all pages and paint PDF thumbnails for $path', (
       tester,
     ) async {
-      final controller = PdfViewerController();
-      addTearDown(controller.dispose);
       final bytes = File('../results/$path').readAsBytesSync();
-      await tester.runAsync(() => controller.loadBytesAsync(bytes));
+      final controller = (await tester.runAsync(() => openReaderPdf(bytes)))!;
+      addTearDown(controller.dispose);
       expect(controller.pageCount, greaterThan(0));
       expect(controller.lists, hasLength(controller.pageCount));
       expect(controller.lists.any((p) => p.ops.isNotEmpty), isTrue);

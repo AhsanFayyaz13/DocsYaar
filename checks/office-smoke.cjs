@@ -59,6 +59,13 @@ let viewerFound=false
 for(const frame of p.frames()){
 const result=await frame.evaluate(()=>{const ed=window.Asc?.editor||window.editor;if(!ed)return null;return [ed.isViewMode,ed.asc_isDocumentModified?.(),ed.asc_getWorksheetsCount?.(),ed.getCountPages?.(),ed.asc_getCountPages?.(),ed.WordControl?.m_oLogicDocument?.Slides?.length,ed.WordControl?.m_oDrawingDocument?.m_lPagesCount] }).catch(()=>null)
 if(result){
+ const clean=await frame.evaluate(()=>{
+   const stage=document.querySelector('.docs-paper')
+   return stage && stage.offsetLeft===0 && stage.offsetWidth>=innerWidth-2 &&
+     !document.querySelector('#left-menu')?.offsetWidth &&
+     document.querySelector('#slot-btn-search')?.offsetWidth>0
+ })
+ if(!clean)throw Error('Viewer margins or search control incorrect')
  console.log(id,JSON.stringify(result))
  if(pagination && result[6]){
   // Only positions and counts. Keep private report text out of logs.
@@ -146,6 +153,10 @@ await p.click('#edit')
 await p.waitForFunction(()=>!document.querySelector('#save').disabled&&Office.editing,null,{timeout:60000})
 await p.waitForTimeout(850)
 console.log(id,'edit ready')
+if(!(await Promise.all(p.frames().map(frame=>frame.evaluate(()=>
+  !!document.querySelector('#editor_sdk')&&!document.querySelector('.docs-paper')&&
+  document.querySelector('#left-menu')?.offsetWidth>0
+).catch(()=>false)))).some(Boolean))throw Error('Editing tools missing')
 if(ext==='docx'){
  await p.mouse.click(550,420)
  await p.keyboard.press('Control+End')

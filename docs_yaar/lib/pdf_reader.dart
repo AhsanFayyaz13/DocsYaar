@@ -31,8 +31,21 @@ class _ReaderThumbnailRender extends RenderPdfPageThumb {
   }
 }
 
-// Quds handles direct /Contents arrays, but treats an indirect array as
-// a single stream. Resolve only that case while constructing the display list.
+// PDF pages can inherit their entire resource dictionary from a Pages node.
+// An explicit page dictionary (even an empty one) overrides its ancestors.
+PdfCosDict? _parentResources(PdfFile file, PdfCosDict page) {
+  final visited = <PdfCosDict>{page};
+  var parent = file.store.asDict(page['Parent']);
+  while (parent != null && visited.length <= 64 && visited.add(parent)) {
+    final resources = file.store.asDict(parent['Resources']);
+    if (resources != null) return resources;
+    parent = file.store.asDict(parent['Parent']);
+  }
+  return null;
+}
+
+// Normalize only while interpreting this page. Keep the original references
+// intact for subsequent access and never rewrite the input or shared PDF.
 Future<PdfViewerController> openReaderPdf(Uint8List bytes) async {
   final (file, lists) = await Isolate.run(() {
     final file = PdfFile.open(bytes);
@@ -40,23 +53,57 @@ Future<PdfViewerController> openReaderPdf(Uint8List bytes) async {
     for (var i = 0; i < file.pageCount; i++) {
       final page = file.pageDict(i);
       final contents = page['Contents'];
-      if (contents is PdfCosRef) {
-        final resolved = file.store.deref(contents);
-        if (resolved is PdfCosArray) {
-          page['Contents'] = resolved;
-          try {
-            lists.add(file.displayList(i));
-          } finally {
-            page['Contents'] = contents;
-          }
-          continue;
+      final resources = page['Resources'];
+      try {
+        if (contents is PdfCosRef) {
+          final resolved = file.store.deref(contents);
+          if (resolved is PdfCosArray) page['Contents'] = resolved;
+        }
+        if (resources == null || resources is PdfCosNull) {
+          final inherited = _parentResources(file, page);
+          if (inherited != null) page['Resources'] = inherited;
+        }
+        lists.add(file.displayList(i));
+      } finally {
+        if (contents is PdfCosRef) page['Contents'] = contents;
+        if (resources == null) {
+          page.values.remove('Resources');
+        } else {
+          page['Resources'] = resources;
         }
       }
-      lists.add(file.displayList(i));
     }
     if (lists.isEmpty) throw const FormatException('Empty PDF');
     return (file, lists);
   });
+  if (Platform.isAndroid && lists.length <= 4) {
+    try {
+      final pages = await _storage.invokeListMethod<Uint8List>(
+        'pdfPages',
+        bytes,
+      );
+      if (pages != null && pages.length == lists.length) {
+        for (var i = 0; i < pages.length; i++) {
+          final list = lists[i];
+          // Only replace paint ops. Search, links and page navigation still
+          // use the original page geometry and extracted text runs.
+          list.ops
+            ..clear()
+            ..add(
+              PdfDrawImage(
+                x: 0,
+                y: 0,
+                width: list.page.width,
+                height: list.page.height,
+                bytes: pages[i],
+              ),
+            );
+        }
+      }
+    } on PlatformException {
+      // The parsed display lists remain available if native rendering fails.
+    }
+  }
   return PdfViewerController(file: file, lists: lists);
 }
 

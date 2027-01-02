@@ -24,6 +24,41 @@ function bindPinch(w,api){
  w.addEventListener('touchmove',gesture,capture)
  for(const kind of ['touchend','touchcancel'])w.addEventListener(kind,()=>{span=0},capture)
 }
+// Each view/edit transition creates a fresh SDK frame. Keep reader styles
+// local to the view frame so the editor retains all its own controls.
+const slides=document.createElement('button')
+slides.hidden=true
+slides.textContent='Slides'
+document.querySelector('#read').before(slides)
+function readingLayout(w,api){
+ const doc=w.document
+ const stage=doc.querySelector('#editor_sdk')?.closest('#viewport-hbox-layout > .layout-item')
+ if(!stage)return
+ stage.classList.add('docs-paper')
+ const style=doc.createElement('style')
+ style.textContent=`
+   #left-menu, #toolbar .ribtab, #toolbar .btn-current-user,
+   .synch-tip-root, #cell-editing-box, #cell-editing-box + .layout-resizer {display:none!important}
+   #viewport-hbox-layout > .docs-paper {left:0!important;right:0!important;width:100%!important}
+   #cell-editing-box ~ #editor_sdk {top:0!important;height:100%!important}
+   #toolbar .tabs {visibility:hidden}
+ `
+ doc.head.append(style)
+ w.dispatchEvent(new w.Event('resize'))
+ api.Resize?.()
+ api.asc_Resize?.()
+ if(type==='xlsx'||type==='xls'){
+   if(w.innerWidth<500)api.asc_setZoom?.(.85)
+ }
+ if(type==='pptx'||type==='ppt'){
+   const thumbs=doc.getElementById('left-btn-thumbs')
+   if(thumbs){
+     slides.hidden=false
+     slides.onclick=()=>thumbs.click()
+     if(doc.getElementById('id_panel_thumbnails')?.offsetWidth)thumbs.click()
+   }
+ }
+}
 function fitPage(position){
 
  const visit=w=>{
@@ -31,6 +66,7 @@ function fitPage(position){
    const api=w.Asc?.editor || w.editor
    if(typeof api?.zoomIn==='function'||typeof api?.asc_setZoom==='function'){
     sdk=api
+    if(!editing)readingLayout(w,api)
     if(type==='docx'||type==='doc')api.zoomFitToWidth()
     if(type==='pptx'||type==='ppt')bindPinch(w,api)
     if(position){
@@ -210,6 +246,8 @@ function position(){
 }
 async function openMode(edit){
  if(legacy&&edit)return
+ slides.hidden=true
+ slides.onclick=null
  toggle.hidden=legacy
  read.hidden=true
  const token=++session

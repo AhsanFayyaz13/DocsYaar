@@ -133,6 +133,33 @@ public class CheckImport {
         Files.createDirectories(work);
         verifySave();
         verifyOpenDocument();
+        String rtf = "{\\rtf1\\ansi{\\fonttbl secret}{\\*\\meta omit}Hi \\u1606?\\u1608?\\u1585?"
+                + "\\par {\\v hidden}{\\pict\\bin3 }{} }{\\field{\\*\\fldinst private}{\\fldrslt Link}} \\'e9}";
+        var preview = OfficeImport.openAttachment(new ByteArrayInputStream(rtf.getBytes()), "doc", work.toFile());
+        if (!preview.type.equals("rtf") || !new String(preview.bytes, "UTF-8").equals("Hi نور\nLink é"))
+            throw new AssertionError("RTF preview");
+        String mixed = "{\\rtf1\\ansi\\ansicpg1252{\\fonttbl{\\f0\\fcharset0 A;}{\\f1\\fcharset178 B;}}"
+                + "\\f1\\rtlch\\'e4\\'e6\\'d1\\f0\\ltrch\\'e9}";
+        var labels = OfficeImport.openAttachment(new ByteArrayInputStream(mixed.getBytes()), "", work.toFile());
+        if (!new String(labels.bytes, "UTF-8").equals("نورé")) throw new AssertionError("RTF font encoding");
+        for (String bad : List.of("{\\rtf1 unclosed", "{\\rtf1\\bin9999 x}", "{\\rtf1" + "{".repeat(130))) {
+            try {
+                OfficeImport.openAttachment(new ByteArrayInputStream(bad.getBytes()), "", work.toFile());
+                throw new AssertionError("Unsafe RTF");
+            } catch (IOException expected) { }
+        }
+        for (String text : List.of("سلام\nHello", "{\"key\":1}", "<script>ignored()</script>")) {
+            attachment(text.getBytes(java.nio.charset.StandardCharsets.UTF_8), "", "txt");
+        }
+        attachment(new byte[]{-1,-40,-1,-32}, "txt", "jpg");
+        attachment(new byte[]{-119,80,78,71,13,10,26,10}, "pdf", "png");
+        attachment("RIFF1234WEBP".getBytes(), "", "webp");
+        for (byte[] binary : List.of(new byte[]{1,0,3}, new byte[]{-128,65})) {
+            try {
+                OfficeImport.openAttachment(new ByteArrayInputStream(binary), "", work.toFile());
+                throw new AssertionError("Unknown binary treated as text");
+            } catch (IOException expected) { }
+        }
         attachment(new byte[]{(byte)0xff,(byte)0xfe,65,0}, "", "txt");
         for (String part : List.of("word/vbaProject.bin", "xl/workbook.xml")) {
             try {

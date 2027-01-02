@@ -27,6 +27,7 @@ part 'series_graph.dart';
 part 'indicator_painter.dart';
 part 'pdf_reader.dart';
 part 'text_reader.dart';
+part 'image_reader.dart';
 part 'language.dart';
 
 const appName = 'DocsYaar';

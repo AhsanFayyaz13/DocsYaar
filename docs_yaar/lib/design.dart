@@ -86,7 +86,8 @@ class PaperIcon extends StatelessWidget {
       'ods' ||
       'csv' ||
       'tsv' => (const Color(0xff17805d), Icons.grid_on_rounded),
-      'txt' => (const Color(0xff506480), Icons.notes_rounded),
+      'txt' || 'rtf' => (const Color(0xff506480), Icons.notes_rounded),
+      'jpg' || 'png' || 'webp' => (const Color(0xff7944ab), Icons.photo_outlined),
       _ => (const Color(0xffd45a34), Icons.pie_chart_rounded),
     };
     return Container(

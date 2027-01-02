@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'text_import.dart';
 
 const legacyFormats = {'doc', 'xls', 'ppt'};
+const imageFormats = {'jpg', 'png', 'webp'};
 const _channel = MethodChannel('docsyaar/storage');
 
 class PickedDocument {
@@ -48,6 +49,7 @@ class PickedDocument {
           'pptx',
           'pdf',
           ...legacyFormats,
+          ...imageFormats,
           ...textFormats,
         }.contains(type) ||
         bytes.isEmpty ||

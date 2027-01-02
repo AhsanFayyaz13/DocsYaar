@@ -16,6 +16,9 @@ class MainActivity : FlutterActivity() {
         "csv" to "text/csv",
         "tsv" to "text/tab-separated-values",
         "txt" to "text/plain",
+        "jpg" to "image/jpeg",
+        "png" to "image/png",
+        "webp" to "image/webp",
         "odt" to "application/vnd.oasis.opendocument.text",
         "ods" to "application/vnd.oasis.opendocument.spreadsheet",
         "odp" to "application/vnd.oasis.opendocument.presentation",
@@ -61,6 +64,13 @@ class MainActivity : FlutterActivity() {
         bridge = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "docsyaar/storage")
         bridge.setMethodCallHandler { call, result ->
                 when {
+                    call.method == "pdfPages" -> {
+                        val bytes = call.arguments as ByteArray
+                        files.execute {
+                            val pages = runCatching { renderPages(bytes) }.getOrNull()
+                            runOnUiThread { result.success(pages) }
+                        }
+                    }
                     call.method == "officeAvailable" -> result.success(
                         android.os.Build.VERSION.SDK_INT >= 26 && runCatching {
                             assets.open("office/app.js").use { it.read() >= 0 }
@@ -154,7 +164,8 @@ class MainActivity : FlutterActivity() {
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
                                 Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
                             type = "*/*"
-                            putExtra(Intent.EXTRA_MIME_TYPES, (types.values + listOf("application/csv", "application/octet-stream")).toTypedArray())
+                            // Providers can label readable attachments with arbitrary MIME types.
+                            // Inspect the bounded stream before selecting a viewer.
                             putExtra(Intent.EXTRA_LOCAL_ONLY, true)
                         }
                         launch(intent, openCode, result)
@@ -269,8 +280,59 @@ class MainActivity : FlutterActivity() {
         val document = contentResolver.openInputStream(uri)?.use {
             OfficeImport.openAttachment(java.security.DigestInputStream(it, revision), hint, cacheDir)
         } ?: throw IOException("Cannot read this document.")
+        if (document.type in listOf("jpg", "png", "webp")) {
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeByteArray(document.bytes, 0, document.bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0 ||
+                bounds.outWidth.toLong() * bounds.outHeight > 50000000L ||
+                bounds.outMimeType != types[document.type]) {
+                throw IOException("Choose a valid image up to 50 megapixels.")
+            }
+        }
         checkMemory(document.bytes.size.toLong())
         return mapOf("rowNumbers" to document.rowNumbers, "headings" to document.headings, "revision" to revision.digest(), "name" to name.ifBlank { "Document.${document.type}" }, "type" to document.type, "source" to uri.toString(), "bytes" to document.bytes)
+    }
+
+    // Compose fonts, masks and transparency together. Keep the total raster
+    // budget bounded, retaining the existing vector reader for long reports.
+    private fun renderPages(bytes: ByteArray): List<ByteArray>? {
+        require(bytes.size in 1..OfficeImport.MAX_BYTES)
+        val file = java.io.File.createTempFile("page-", ".pdf", cacheDir)
+        try {
+            file.writeBytes(bytes)
+            return android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+                android.graphics.pdf.PdfRenderer(descriptor).use { renderer ->
+                    val count = renderer.pageCount
+                    if (count !in 1..4) return null
+                    var remaining = 10 * 1024 * 1024
+                    List(count) { index ->
+                        renderer.openPage(index).use { page ->
+                            val scale = minOf(
+                                3.0, 3072.0 / maxOf(page.width, page.height),
+                                kotlin.math.sqrt(5000000.0 / count / page.width / page.height)
+                            )
+                            val bitmap = android.graphics.Bitmap.createBitmap(
+                                (page.width * scale).toInt(), (page.height * scale).toInt(),
+                                android.graphics.Bitmap.Config.ARGB_8888
+                            )
+                            try {
+                                bitmap.eraseColor(android.graphics.Color.WHITE)
+                                page.render(bitmap, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                val out = java.io.ByteArrayOutputStream()
+                                check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out))
+                                remaining -= out.size()
+                                if (remaining < 0) return null
+                                out.toByteArray()
+                            } finally {
+                                bitmap.recycle()
+                            }
+                        }
+                    }
+                }
+            }
+        } finally {
+            file.delete()
+        }
     }
 
     private fun picture(uri: Uri): Map<String, Any> {

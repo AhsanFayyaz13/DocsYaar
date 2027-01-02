@@ -2,8 +2,9 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 const openDocumentFormats = {'odt', 'ods', 'odp'};
-const textFormats = {'csv', 'tsv', 'txt', ...openDocumentFormats};
-bool isPlainPreview(String type) => const {'txt', 'odt', 'odp'}.contains(type);
+const textPreviewFormats = {'rtf', ...openDocumentFormats};
+const textFormats = {'csv', 'tsv', 'txt', ...textPreviewFormats};
+bool isPlainPreview(String type) => const {'txt', 'rtf', 'odt', 'odp'}.contains(type);
 
 String _decode(Uint8List bytes) {
   // UTF-32 LE shares the first two bytes of the UTF-16 LE marker.

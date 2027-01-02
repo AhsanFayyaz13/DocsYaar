@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -33,6 +34,83 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  // 24 x 32 white page with a black bar across rows 3 to 6.
+  const scans = {
+    'png': 'iVBORw0KGgoAAAANSUhEUgAAABgAAAAgCAAAAAAtNefkAAAAJ0lEQVR42mP8z4AdMDGQKsHCwMCIRfg/GUbhlGCknnNHJUYlCEsAALJWAz/LHeWUAAAAAElFTkSuQmCC',
+    'jpg': '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAAgABgBAREA/8QAFwABAQEBAAAAAAAAAAAAAAAAAAYFB//EACcQAAECBAQGAwAAAAAAAAAAAAIAAQMEBQYHERITFBUXISJRVqXS/9oACAEBAAA/AN+9r/xHol3z1OoFpcfTIO3szPLZiLrzhiReQEwvkTk3b0p/qni/8C+nm/2qCyb/AMR63d8jTq/aXAUyNub0zy2YhaMoZEPkZOLZkwt39rsCIiIiIv/Z',
+    'webp': 'UklGRjAAAABXRUJQVlA4TCQAAAAvF8AHAA8w//M///MfeFATAAnD6N+JZlx4GSCi/xPQbeTQTwE=',
+  };
+  for (final format in scans.keys) {
+    testWidgets(
+      '$format opens read-only from share and Recents with zoom reset',
+      (tester) async {
+        final bytes = base64Decode(scans[format]!);
+        final name = 'scan.${format.toUpperCase()}';
+        var incoming = true;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'takeIncoming' && incoming) {
+            incoming = false;
+            return 'content://scan';
+          }
+          if (call.method == 'reopen') {
+            return {
+              'source': 'content://scan',
+              'name': name,
+              'type': format,
+              'bytes': bytes,
+            };
+          }
+          if (call.method == 'updateLibrary') {
+            library = call.arguments as String;
+          }
+          return null;
+        });
+        await tester.pumpWidget(const DocsYaarApp());
+        for (final recent in [false, true]) {
+          if (recent) await tester.tap(find.text(name));
+          final viewer = find.byType(InteractiveViewer);
+          for (var i = 0; i < 60; i++) {
+            await tester.pump(const Duration(milliseconds: 100));
+            final image = find.descendant(
+              of: viewer,
+              matching: find.byType(RawImage),
+            );
+            if (image.evaluate().isNotEmpty &&
+                tester.widget<RawImage>(image).image != null) {
+              break;
+            }
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 25)),
+            );
+          }
+          await tester.pumpAndSettle();
+          final image = tester
+              .widget<RawImage>(
+                find.descendant(of: viewer, matching: find.byType(RawImage)),
+              )
+              .image!;
+          final pixels = await tester.runAsync(
+            () => image.toByteData(format: ui.ImageByteFormat.rawRgba),
+          );
+          expect(pixels!.getUint8((4 * image.width + 12) * 4), lessThan(60));
+          expect(
+            pixels.getUint8((15 * image.width + 12) * 4),
+            greaterThan(200),
+          );
+          expect(find.text('Edit'), findsNothing);
+          final transform = tester
+              .widget<InteractiveViewer>(viewer)
+              .transformationController!;
+          transform.value = Matrix4.diagonal3Values(2, 2, 1);
+          await tester.tap(find.byTooltip('Fit image'));
+          await tester.pumpAndSettle();
+          expect(transform.value.isIdentity(), isTrue);
+          await tester.pageBack();
+          await tester.pumpAndSettle();
+        }
+      },
+    );
+  }
   testWidgets('Failed Office preview routes to Classic once', (tester) async {
     var attempts = 0;
     messenger.setMockMethodCallHandler(channel, (call) async {
@@ -146,6 +224,8 @@ void main() {
   );
   testWidgets('Star, filter, search and restore preferences', (tester) async {
     await home(tester, 360);
+    await tester.ensureVisible(find.byTooltip('Star Semester Marks'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Star Semester Marks'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Starred'));

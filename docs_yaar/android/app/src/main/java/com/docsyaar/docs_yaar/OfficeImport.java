@@ -206,7 +206,25 @@ public final class OfficeImport {
 
     private static Document open(InputStream source, String type, File cache, boolean attachment) throws IOException {
         BufferedInputStream input = new BufferedInputStream(source);
-        input.mark(8);
+        input.mark(12);
+        if (attachment) {
+            byte[] prefix = new byte[12];
+            int n = 0;
+            while (n < prefix.length) {
+                int next = input.read();
+                if (next < 0) break;
+                prefix[n++] = (byte) next;
+            }
+            input.reset();
+            String header = new String(prefix, java.nio.charset.StandardCharsets.ISO_8859_1);
+            if (header.startsWith("{\\rtf1")) {
+                return new Document("rtf", RtfPreview.read(readRaw(input)));
+            }
+            String image = header.startsWith("\u00ff\u00d8\u00ff") ? "jpg"
+                    : header.startsWith("\u0089PNG\r\n\032\n") ? "png"
+                    : header.startsWith("RIFF") && header.endsWith("WEBP") ? "webp" : null;
+            if (image != null) return new Document(image, readRaw(input));
+        }
         boolean pdfHeader = input.read() == '%' && input.read() == 'P' && input.read() == 'D'
                 && input.read() == 'F' && input.read() == '-';
         input.reset();
@@ -223,6 +241,21 @@ public final class OfficeImport {
             if ((a == 0xef && b == 0xbb && c == 0xbf)
                     || (a == 0xff && b == 0xfe) || (a == 0xfe && b == 0xff)
                     || (a == 0 && b == 0 && c == 0xfe && d == 0xff)) type = "txt";
+            if (type.isEmpty()) {
+                // Unknown suffix, e.g. a log or source file. Never execute markup.
+                byte[] raw = readRaw(input);
+                Reader reader = new InputStreamReader(new ByteArrayInputStream(raw),
+                        java.nio.charset.StandardCharsets.UTF_8.newDecoder());
+                char[] chars = new char[4096];
+                for (int n; (n = reader.read(chars)) != -1;) {
+                    for (int i = 0; i < n; i++) {
+                        char ch = chars[i];
+                        check(!Character.isISOControl(ch) || "\t\r\n\f".indexOf(ch) >= 0,
+                                "Unsupported binary file.");
+                    }
+                }
+                return new Document("txt", raw);
+            }
         }
         if (legacy(type) || compound || "pdf".equals(type) || Arrays.asList("csv","tsv","txt").contains(type)) {
             check(!zipHeader && pdfHeader == type.equals("pdf"), "File contents do not match the document type.");
